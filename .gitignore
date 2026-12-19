@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv*/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime data / local settings / secrets
+data/
+!.streamlit/config.toml
+.streamlit/secrets.toml
+*.db
+*.db-wal
+*.db-shm
+*.jsonl
+*.log
+.env
+.env.*
+*.jks
+*.keystore
+*.pem
+*.key
+.dnd_memory_engine/
+
+# Build output
+build/
+dist/
+*.spec.bak
+android/build/
+docs/guide/
+android/app/build/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

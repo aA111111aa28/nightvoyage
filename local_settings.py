@@ -1,0 +1,108 @@
+r"""本机设置：只存"记住我的 API Key"这类隐私开关，绝不进仓库、绝不上传。
+
+落点：%USERPROFILE%\.dnd_memory_engine\settings.json（可用 DND_HOME 覆盖）
+任何读写失败都收敛为"没有设置"，永不让界面崩。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from pathlib import Path
+
+SETTINGS_DIR_NAME = ".dnd_memory_engine"
+API_KEY_FIELD = "api_key"
+BASE_URL_FIELD = "base_url"
+MODEL_FIELD = "model"
+
+
+def settings_dir() -> Path:
+    override = os.environ.get("DND_HOME")
+    if override:
+        return Path(override)
+    return Path.home() / SETTINGS_DIR_NAME
+
+
+def settings_path() -> Path:
+    return settings_dir() / "settings.json"
+
+
+def _read_raw() -> dict:
+    path = settings_path()
+    try:
+        if not path.exists():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_raw(data: dict) -> bool:
+    """原子写：先写临时文件再替换，避免写一半把设置写坏。"""
+    path = settings_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix="settings-", suffix=".json", dir=str(path.parent))
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
+def load() -> dict:
+    return _read_raw()
+
+
+def _put(field: str, value: str) -> bool:
+    data = _read_raw()
+    if value:
+        data[field] = value
+    else:
+        data.pop(field, None)
+    return _write_raw(data)
+
+
+def get_api_key() -> str:
+    """优先级：环境变量 DND_API_KEY > 本机设置。"""
+    env_key = os.environ.get("DND_API_KEY", "").strip()
+    if env_key:
+        return env_key
+    return str(_read_raw().get(API_KEY_FIELD, "") or "").strip()
+
+
+def set_api_key(api_key: str) -> bool:
+    return _put(API_KEY_FIELD, (api_key or "").strip())
+
+
+def clear_api_key() -> bool:
+    return _put(API_KEY_FIELD, "")
+
+
+def get_base_url() -> str:
+    return str(_read_raw().get(BASE_URL_FIELD, "") or "").strip()
+
+
+def set_base_url(base_url: str) -> bool:
+    return _put(BASE_URL_FIELD, (base_url or "").strip())
+
+
+def get_model() -> str:
+    return str(_read_raw().get(MODEL_FIELD, "") or "").strip()
+
+
+def set_model(model: str) -> bool:
+    return _put(MODEL_FIELD, (model or "").strip())
+
+
+def mask(secret: str) -> str:
+    """sk-abcd...wxyz 这种形态，够自己确认、不够别人使用。"""
+    text = (secret or "").strip()
+    if not text:
+        return ""
+    if len(text) <= 8:
+        return "*" * len(text)
+    return text[:6] + "*" * max(4, len(text) - 10) + text[-4:]

@@ -1,0 +1,40 @@
+NightVoyage Worldbook — NOTICE
+
+Copyright (c) 2026 NightVoyage contributors
+
+1. Code license
+   All source code in this repository is licensed under the MIT License; see LICENSE.
+
+2. Documentation and image license
+   Unless otherwise stated, documentation and original images are licensed under
+   Creative Commons Attribution 4.0 International (CC BY 4.0); see LICENSE-DOCS.
+   Files covered include the contents of docs/, static/world/guide/, the root
+   README.md, and the original brand artwork under static/world/ (cover.jpg,
+   splash.jpg, splash.html, emblem.png, icon.png, app.ico).
+   When sharing, please keep the attribution "NightVoyage Worldbook contributors"
+   and a link to this repository.
+
+3. Fonts
+   The woff2 fonts in static/world/fonts/ and android/app/src/main/assets/www/fonts/
+   are distributed under the SIL Open Font License 1.1. Full license texts are in
+   licenses/fonts/.
+   - Noto Serif SC — Copyright 2012 Google Inc.
+   - Cinzel — Copyright 2020 The Cinzel Project Authors
+   - Cormorant Garamond — Copyright 2015 the Cormorant Project Authors
+   - Pinyon Script — Copyright 2024 The Pinyon Project Authors
+   - IM Fell English — Copyright 2010 Igino Marini
+
+4. Public-domain decorative artwork
+   The Art Nouveau / Arts and Crafts patterns in static/world/nouveau/ are public
+   domain works by Alphonse Mucha, William Morris, and Talwin Morris; see
+   docs/WORLD-ART-CREDITS.md for the work-by-work list and source links.
+
+5. Generated illustrations
+   Illustrations under docs/world/art/ were generated locally with ComfyUI and
+   DreamShaper 8 (CreativeML OpenRAIL-M). Model weights are not distributed here.
+   These images are supplied as illustrative content of this repository; downstream
+   commercial use should be checked against the model license.
+
+6. Third-party dependencies
+   Python packages, Node.js, Streamlit, pywebview, PyInstaller and the Android SDK
+   are not vendored in this repository and remain under their respective licenses.

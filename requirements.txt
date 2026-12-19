@@ -1,0 +1,8 @@
+# AI 跑团记忆引擎 · Web 版依赖
+# 安装：pip install -r requirements.txt
+# 说明：Python 3.14 上 pyarrow 必须 >= 26 才有 wheel，故显式锁版本。
+pydantic>=2.9
+streamlit==1.51.0
+pyarrow==26.0.1
+# 桌面独立窗口（WebView2）；Windows 10/11 需已安装 WebView2 Runtime
+pywebview==6.2.1

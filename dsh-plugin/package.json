@@ -1,0 +1,38 @@
+{
+  "name": "@nightvoyage/dsh-spatial-memory",
+  "version": "1.0.0",
+  "description": "Spatial Memory for DeepSeek Harness: event-sourced memory with relative coordinates, asymmetric relation weights and causal recall.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Nightvoyage",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "agent-memory",
+    "spatial-memory",
+    "event-sourcing",
+    "ai-memory"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "index.js",
+    "bridge.py",
+    "cordis.patch.yml",
+    "README.md",
+    "engine/**",
+    "scripts/**"
+  ],
+  "scripts": {
+    "sync-engine": "node scripts/sync-engine.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

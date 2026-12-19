@@ -1,0 +1,18 @@
+# Spatial Memory bundle: one Host plugin that registers six tools into the
+# shared DSH tool registry (spatial_memory_status/remember/recall/relate/inspect/forget).
+#
+# Optional row config (every field optional; defaults shown):
+#   enabled: true                 set false to load the bundle without tools
+#   world: main                   default world when a tool call omits world
+#   dataDir: <DSH_HOME>/spatial-memory   per-world SQLite + JSONL data
+#   pythonPath: <auto-detected>   Python 3 with pydantic; auto tries the bundled
+#                                 engine venv candidates and then python/python3/py
+#   enginePath: <plugin>/engine   directory that contains spatial_memory/
+#   requestTimeoutMs: 60000
+#   startupTimeoutMs: 25000
+#   maxOutputChars: 9000        clip every rendered tool result
+- insert:
+    - id: spatial-memory
+      name: '@nightvoyage/dsh-spatial-memory'
+      config:
+        enabled: true

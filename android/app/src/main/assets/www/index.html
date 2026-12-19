@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f1e4">
+  <title>夜航 · 世界书</title>
+  <link rel="icon" type="image/png" href="art/icon.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="launch" class="launch" role="dialog" aria-label="夜航 · 世界书 启动封面">
+    <picture class="launch-art">
+      <source media="(min-aspect-ratio: 5/6)" srcset="art/launch-land.jpg">
+      <img src="art/launch.jpg" alt="夜航 · 世界书：挑一本书，再走进去。">
+    </picture>
+    <span class="launch-bar" aria-hidden="true"></span>
+  </div>
+  <div class="app">
+    <aside class="rail">
+      <a class="brand" href="#/home" aria-label="夜航 · 世界大厅">
+        <span class="brand-mark">夜</span>
+        <span class="brand-name">夜航</span>
+        <span class="brand-sub">Nightvoyage</span>
+      </a>
+      <nav class="nav" id="nav" aria-label="主导航"></nav>
+      <div class="rail-foot">离线可玩 · 记忆随行</div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="title-wrap">
+          <div class="page-title" id="pageTitle">世界大厅</div>
+          <div class="page-sub">WORLDBOOK ENGINE / D&amp;D</div>
+        </div>
+        <div class="top-meta" id="topMeta"></div>
+      </header>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modalCard"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

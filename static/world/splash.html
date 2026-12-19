@@ -1,0 +1,66 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Noto Serif SC";src:url("fonts/noto-serif-sc-400.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Noto Serif SC";src:url("fonts/noto-serif-sc-600.woff2") format("woff2");font-weight:600}
+@font-face{font-family:"Noto Serif SC";src:url("fonts/noto-serif-sc-700.woff2") format("woff2");font-weight:700}
+@font-face{font-family:"Cinzel";src:url("fonts/cinzel-400.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Cinzel";src:url("fonts/cinzel-600.woff2") format("woff2");font-weight:600}
+@font-face{font-family:"Cormorant Garamond";src:url("fonts/cormorant-garamond-500i.woff2") format("woff2");font-weight:500;font-style:italic}
+@font-face{font-family:"Pinyon Script";src:url("fonts/pinyon-script-400.woff2") format("woff2");font-weight:400}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#F7F1E4;overflow:hidden;width:100%;height:100%}
+body{font-family:"Noto Serif SC",serif;color:#2E251C;position:relative;
+  background:
+    radial-gradient(120% 110% at 38% 6%, rgba(255,252,245,.94) 0%, rgba(249,243,231,.91) 48%, rgba(241,231,209,.95) 100%),
+    url("nouveau/morris-daisy.jpg") center/520px auto repeat}
+.vignette{position:absolute;inset:0;background:radial-gradient(120% 100% at 46% 46%, rgba(0,0,0,0) 55%, rgba(90,66,36,.15) 100%);pointer-events:none}
+.frame{position:absolute;inset:26px;border:1.4px solid rgba(176,138,79,.6);border-radius:28px}
+.frame2{position:absolute;inset:38px;border:1px solid rgba(176,138,79,.3);border-radius:20px}
+.corner{position:absolute;width:124px;height:124px;opacity:.9;z-index:2}
+.corner.tl{left:54px;top:54px}
+.corner.tr{right:54px;top:54px;transform:scaleX(-1)}
+.corner.bl{left:54px;bottom:54px;transform:scaleY(-1)}
+.corner.br{right:54px;bottom:54px;transform:scale(-1,-1)}
+.left{position:absolute;left:94px;top:0;width:616px;height:920px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:3}
+.kicker{font-family:"Cinzel",serif;font-weight:600;font-size:19px;letter-spacing:8px;color:#9A773F;display:flex;align-items:center;gap:16px}
+.kicker:before,.kicker:after{content:"";width:46px;height:1px;background:linear-gradient(90deg,transparent,#B08A4F);display:block}
+.kicker:after{background:linear-gradient(270deg,transparent,#B08A4F)}
+.emblem{width:286px;height:286px;margin:14px 0 -30px;filter:drop-shadow(0 14px 24px rgba(90,64,28,.14))}
+h1{margin:0;font-weight:700;font-size:132px;line-height:1.1;letter-spacing:18px;padding-left:18px;color:#271F17;text-shadow:0 2px 0 rgba(255,255,255,.5),0 14px 24px rgba(80,56,24,.10)}
+.script{font-family:"Pinyon Script",cursive;font-size:74px;line-height:1.05;color:#D2573C;margin-top:12px}
+.rule{display:flex;align-items:center;gap:14px;margin:20px 0 16px}
+.rule .ln{width:120px;height:1px;background:linear-gradient(90deg,transparent,#B08A4F)}
+.rule .ln:last-child{background:linear-gradient(270deg,transparent,#B08A4F)}
+.rule .dm{width:8px;height:8px;border:1.5px solid #B08A4F;transform:rotate(45deg);background:rgba(247,241,228,.8)}
+.rule .dm.small{width:4px;height:4px;border:none;background:#B08A4F;opacity:.7}
+.tagline{margin:0;font-size:31px;font-weight:600;letter-spacing:3px;color:#33281E}
+.sub{margin:14px 0 0;font-size:18.5px;line-height:1.95;color:#6E5D48;letter-spacing:.5px}
+.loading{margin-top:22px;display:flex;align-items:center;gap:10px;font-size:15px;letter-spacing:3px;color:#9A7A48}
+.loading i{display:inline-block;width:5px;height:5px;border-radius:50%;background:#D2573C;opacity:.25;animation:dot 1.2s infinite ease-in-out}
+.loading i:nth-child(2){animation-delay:.2s}.loading i:nth-child(3){animation-delay:.4s}
+@keyframes dot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:.95;transform:translateY(-4px)}}
+.right{position:absolute;right:92px;top:50%;transform:translateY(-50%);width:566px;height:690px;z-index:3}
+.arch{position:absolute;inset:0;border-radius:283px 283px 24px 24px;padding:10px;background:linear-gradient(150deg,#F3E5CB,#C9A469 42%,#E6CF9F 62%,#A37D45 100%);box-shadow:0 24px 50px rgba(80,55,22,.22),0 2px 0 rgba(255,255,255,.6) inset}
+.arch-in{position:relative;width:100%;height:100%;border-radius:274px 274px 16px 16px;overflow:hidden;background:#1c1712}
+.arch-in img{width:100%;height:100%;object-fit:cover;object-position:center 42%;display:block;filter:saturate(.96) brightness(.98)}
+.arch-in:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 70px rgba(20,14,8,.55),inset 0 0 0 1px rgba(255,240,210,.25);background:linear-gradient(180deg,rgba(20,14,8,.06),rgba(20,14,8,0) 40%,rgba(20,14,8,.44) 100%)}
+.arch-label{position:absolute;top:148px;left:0;right:0;text-align:center;z-index:2;font-family:"Cinzel",serif;font-size:15px;letter-spacing:5.5px;color:rgba(250,236,212,.92);text-shadow:0 2px 8px rgba(0,0,0,.75)}
+.arch-cap{position:absolute;left:0;right:0;bottom:26px;padding:0 46px;color:#F9EEDB;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:23px;letter-spacing:.8px;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.7);z-index:2}
+</style></head><body>
+<div class="frame"></div><div class="frame2"></div><div class="vignette"></div>
+<svg class="corner tl" viewBox="0 0 150 150" fill="none"><path d="M8 142 C 8 76 28 26 92 10" stroke="#B08A4F" stroke-width="2" opacity=".75"/><path d="M24 142 C 24 86 40 40 94 26" stroke="#B08A4F" stroke-width="1.2" opacity=".5"/><path d="M32 92 C 52 72 74 68 98 78 C 78 94 54 100 32 92 Z" fill="#8FBFAC" stroke="#B08A4F" stroke-width="1.4" opacity=".85"/><path d="M46 74 C 40 56 38 40 44 24 C 58 38 64 56 60 74 Z" fill="#A7CDBB" stroke="#B08A4F" stroke-width="1.3" opacity=".8"/><path d="M10 10 l7 7 M17 10 l-7 7" stroke="#B08A4F" stroke-width="1.3" opacity=".6"/><circle cx="72" cy="10" r="2.6" fill="#B08A4F" opacity=".7"/></svg><svg class="corner tr" viewBox="0 0 150 150" fill="none"><path d="M8 142 C 8 76 28 26 92 10" stroke="#B08A4F" stroke-width="2" opacity=".75"/><path d="M24 142 C 24 86 40 40 94 26" stroke="#B08A4F" stroke-width="1.2" opacity=".5"/><path d="M32 92 C 52 72 74 68 98 78 C 78 94 54 100 32 92 Z" fill="#8FBFAC" stroke="#B08A4F" stroke-width="1.4" opacity=".85"/><path d="M46 74 C 40 56 38 40 44 24 C 58 38 64 56 60 74 Z" fill="#A7CDBB" stroke="#B08A4F" stroke-width="1.3" opacity=".8"/><path d="M10 10 l7 7 M17 10 l-7 7" stroke="#B08A4F" stroke-width="1.3" opacity=".6"/><circle cx="72" cy="10" r="2.6" fill="#B08A4F" opacity=".7"/></svg><svg class="corner bl" viewBox="0 0 150 150" fill="none"><path d="M8 142 C 8 76 28 26 92 10" stroke="#B08A4F" stroke-width="2" opacity=".75"/><path d="M24 142 C 24 86 40 40 94 26" stroke="#B08A4F" stroke-width="1.2" opacity=".5"/><path d="M32 92 C 52 72 74 68 98 78 C 78 94 54 100 32 92 Z" fill="#8FBFAC" stroke="#B08A4F" stroke-width="1.4" opacity=".85"/><path d="M46 74 C 40 56 38 40 44 24 C 58 38 64 56 60 74 Z" fill="#A7CDBB" stroke="#B08A4F" stroke-width="1.3" opacity=".8"/><path d="M10 10 l7 7 M17 10 l-7 7" stroke="#B08A4F" stroke-width="1.3" opacity=".6"/><circle cx="72" cy="10" r="2.6" fill="#B08A4F" opacity=".7"/></svg><svg class="corner br" viewBox="0 0 150 150" fill="none"><path d="M8 142 C 8 76 28 26 92 10" stroke="#B08A4F" stroke-width="2" opacity=".75"/><path d="M24 142 C 24 86 40 40 94 26" stroke="#B08A4F" stroke-width="1.2" opacity=".5"/><path d="M32 92 C 52 72 74 68 98 78 C 78 94 54 100 32 92 Z" fill="#8FBFAC" stroke="#B08A4F" stroke-width="1.4" opacity=".85"/><path d="M46 74 C 40 56 38 40 44 24 C 58 38 64 56 60 74 Z" fill="#A7CDBB" stroke="#B08A4F" stroke-width="1.3" opacity=".8"/><path d="M10 10 l7 7 M17 10 l-7 7" stroke="#B08A4F" stroke-width="1.3" opacity=".6"/><circle cx="72" cy="10" r="2.6" fill="#B08A4F" opacity=".7"/></svg>
+<div class="left">
+  <div class="kicker">WORLDBOOK ENGINE</div>
+  <img class="emblem" src="emblem.png">
+  <h1>夜航</h1>
+  <div class="script">Nightvoyage</div>
+  <div class="rule"><span class="ln"></span><span class="dm"></span><span class="dm small"></span><span class="dm"></span><span class="ln"></span></div>
+  <p class="tagline">挑一本书，再走进去。</p>
+  <p class="sub">一座有年表、有势力、有规矩的藏书楼。<br>你写下的每一句，都会留在书脊里。</p>
+  <div class="loading">正在打开你的藏书楼 <i></i><i></i><i></i></div>
+</div>
+<div class="right"><div class="arch"><div class="arch-in">
+  <img src="guide/hero.jpg" alt="">
+  <div class="arch-label">A LIBRARY OF IMAGINED WORLDS</div>
+  <div class="arch-cap">“Every world is a book; every choice, a page.”</div>
+</div></div></div>
+</body></html>

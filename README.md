@@ -1,0 +1,209 @@
+# 夜航 · 世界书 · NightVoyage Worldbook
+
+**给 AI 装一个会记事、懂关系、能回放的海马体；也是一本可以走进去的世界书。**
+
+[![License: MIT](https://img.shields.io/badge/code-MIT-2f6f5e?style=flat-square)](LICENSE)
+[![Docs: CC BY 4.0](https://img.shields.io/badge/docs-CC%20BY%204.0-c95942?style=flat-square)](LICENSE-DOCS)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-b08a4f?style=flat-square)](pyproject.toml)
+[![Tests: 133](https://img.shields.io/badge/tests-133%20passed-6fa98c?style=flat-square)](tests)
+[![DSH Plugin](https://img.shields.io/badge/DSH-plugin-e4775e?style=flat-square)](dsh-plugin)
+
+> 这是「夜航」的开源版本：引擎、DSH 插件、桌面端、Android 端和网站全部放进同一个仓库，许可证是宽松的 MIT（代码）+ CC BY 4.0（文档与图片）。
+
+---
+
+## 这是什么
+
+一个仓库，四件可以独立使用、也可以拼在一起的东西：
+
+| 部分 | 位置 | 是什么 |
+| --- | --- | --- |
+| **空间记忆引擎** | [src/spatial_memory](src/spatial_memory) | 纯 Python 库：嵌套空间、实体、事件流水、单边双权重、可剪枝记忆树。零服务依赖，只用 pydantic |
+| **夜航 · 世界书** | [app_world.py](app_world.py) / [app.py](app.py) | Streamlit 世界书应用：写世界、捏角色、D20 判定、进场叙事、记忆与时间线。离线规则可玩，填 Key 后接在线模型 |
+| **DSH 插件** | [dsh-plugin](dsh-plugin) | 把引擎装进 DeepSeek Harness 的六个工具：status / remember / recall / relate / inspect / forget |
+| **手机端** | [android](android) | 原生 WebView 壳 + 随包离线 SPA（不用 Streamlit），另可一键部署到 GitHub Pages |
+
+桌面版用 **pywebview + WebView2** 做成独立窗口（不是浏览器标签页），Android 版是独立 APK。两边都出厂为空书架：没有内置世界书、模组和角色，只保留 **核心 D20** 一套规则与七个官方提示词插件。
+
+## 为什么不是「把聊天记录全塞进上下文」
+
+大多数 AI 记忆方案的核心动作是：**存下整段历史，再整段塞回去**。夜航反过来做四件事：
+
+| 机制 | 做法 | 你得到什么 |
+| --- | --- | --- |
+| **相对坐标空间树** | 空间只存相对父空间的 origin + yaw，世界坐标临时 compose，从不落库 | 任意层级的房间 / 区域 / 楼层 / 座标系可以自由重组，查询结果永远一致 |
+| **单边双权重** | 一条无向边「(min(a,b), max(a,b))」里并排存「w_ab」与「w_ba」，允许不对称（0–10） | 「A 对 B 是 9，B 对 A 是 2」这种单相思、仇恨、敬畏能精确表达，不会双写矛盾 |
+| **事件流水** | 每个动作一个事件，带「cause_ids」与「before/after」快照，只追加不修改 | 任意时刻可重放、可回滚、可审计；SQLite 坏了能按 JSONL 重建 |
+| **记忆树剪枝** | 按主体所在空间的子树剪枝，再按权重、因果深度、时近与重要度打分，墓碑保留但不进上下文 | 需要时只取回少量高相关记忆，而不是把所有历史倒给模型 |
+
+引擎 API、返回字段与统计项见 [docs/API.md](docs/API.md)；早期把 178 条长期记忆灌进引擎的实测记录见 [docs/ENGINE-MEMORY.md](docs/ENGINE-MEMORY.md)：**全量 6,370 tokens → 检索 190–440 tokens（省 93%–97%）**。
+
+## 截图
+
+**独立窗口启动画面**
+
+![启动画面](docs/world/ui-check/32-exe-brand-splash.png)
+
+**空书架大厅（出厂状态）**
+
+![世界大厅](docs/world/ui-check/33-exe-brand-hall.png)
+
+| 新手教程 | 带图说明书 |
+| --- | --- |
+| ![新手教程](docs/world/ui-check/28-tutorial.png) | ![说明书](docs/world/ui-check/29-manual.png) |
+
+| 场景与地图 | 规则（只保留核心 D20） |
+| --- | --- |
+| ![场景与地图](docs/world/ui-check/25-exe-hall-map.png) | ![规则](docs/world/ui-check/30-rules.png) |
+
+> 这些截图来自 Windows 1.0.1 独立窗口与浏览器源码版。旧版内置世界的截图不在公开仓库里。
+
+## 快速开始
+
+### 1. 引擎（Python 库）
+
+需要 Python 3.11+。在仓库根目录：
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS / Linux: source .venv/bin/activate
+pip install -e .
+```
+
+```python
+from spatial_memory import ActionType, EntityType, World
+
+w = World()
+w.add_space("ship", z_interval=[0, 4])
+w.spawn("me", EntityType.CHARACTER, "ship", visibility=True)
+w.spawn("alice", EntityType.CHARACTER, "ship", visibility=True)
+
+# alice 对 me 的信任是 9，me 对 alice 只有 3——单边双权重，允许不对称
+event = w.perform(
+    ActionType.INTERACT, "me", "alice",
+    relations={"trust": {"ab": 9, "ba": 3}},  # 按 min/max 排序后，ab 是 alice→me，ba 是 me→alice
+    tick=1,
+)
+w.remember(
+    "m1", owner_id="me", subject_id="alice", space_id="ship",
+    event_id=event.event_id, summary="alice 在雨夜递来一把伞",
+)
+hits = w.retrieve("me", space_id="ship", limit=5)
+print(hits[0]["memory"].summary, hits[0]["score"], hits[0]["relation_weight"])
+```
+
+持久化用 `spatial_memory.persistence.SqliteStore`，具体字段与 JSONL 重建见 [docs/API.md](docs/API.md) 与 [dsh-plugin/bridge.py](dsh-plugin/bridge.py)。
+
+### 2. 夜航 · 世界书（桌面端 / 网页端）
+
+```bash
+pip install -r requirements.txt
+# 网页方式（开发调试）
+streamlit run app_world.py
+# 独立窗口方式（需要 WebView2 Runtime，Windows 10/11 一般已装）
+python run_desktop.py
+```
+
+- **不填 API Key 也能玩**：世界书、角色、D20 判定、事件、记忆、时线、离线旁白全部可用并落盘。
+- **填 Key 才接在线模型**：在「我」页的 MODEL 一段填 OpenAI 兼容的 Base URL / Key / 模型；Key 只留在当前会话，不进入仓库，也不会被打包。
+- **出厂空书架**：世界书、角色卡、模组都由你在「创作」里写；新手教程里有一键示例《雾港纪事》可以照抄。
+- **数据在哪里**：Windows 版在 exe 同目录的 `data/`；源码运行在仓库根目录的 `data/`。删掉某个世界的 `data/worlds/<id>/` 等于重置那个世界。
+
+打包 Windows exe 见 [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md)（PyInstaller onedir + pywebview；必须连 `_internal/` 一起分发）。
+
+### 3. DSH 插件
+
+插件把 `spatial_memory` 通过一个常驻 Python 桥接子进程暴露成六个 DSH 工具，数据落在 `${DSH_HOME}/spatial-memory/`（可用配置覆盖）：
+
+| 工具 | 作用 |
+| --- | --- |
+| `spatial_memory_status` | 当前世界概况：空间、实体、事件、记忆、墓碑、边 |
+| `spatial_memory_remember` | 写入一条记忆，自动建空间 / 实体并发一条带因果锚的事件 |
+| `spatial_memory_recall` | 按主体视角 + 空间子树 + 权重 / 因果 / 关键词检索记忆 |
+| `spatial_memory_relate` | 写入或增减单边双权重（0–10，可绝对值或增量） |
+| `spatial_memory_inspect` | 查看空间、实体、关系、事件、记忆、审计或某时刻状态 |
+| `spatial_memory_forget` | 给记忆打墓碑（保留审计链，不进检索） |
+
+安装方式、配置项、调用示例与数据布局见 [dsh-plugin/README.md](dsh-plugin/README.md)。简单说：本地 link 插件、补一行 `cordis.patch.yml` 的 insert，然后重启 DSH；插件自带引擎副本，不依赖主仓库路径。
+
+### 4. 手机端（Android / GitHub Pages）
+
+- **在线体验**：如果仓库启用了 GitHub Pages（工作流见 [.github/workflows/pages.yml](.github/workflows/pages.yml)），静态网页版的地址是 `https://<你的 GitHub 用户名>.github.io/nightvoyage/`。网页版把世界和记忆存在浏览器 `localStorage`，不需要服务器。
+- **Android APK**：WebView 壳 + 同样的离线 SPA，支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
+- **手机上玩**：不需要联网也能建世界、掷 D20、看记忆与时间线；填模型 API Key 后解锁在线叙事。
+
+## 仓库结构
+
+```text
+.
+├── src/spatial_memory/        # 通用空间记忆引擎（Python 包）
+├── tests/                     # 133 项 pytest 回归；示例世界只存在于 tests/sample_world_source.py
+├── app_world.py               # 夜航·世界书 Streamlit 应用（世界书 / 场景 / 教程 / 说明书）
+├── app.py                     # 早期记忆引擎测试面板
+├── game_loop.py / world_core.py / world_audit.py / community.py / humanizer.py / llm_connector.py
+├── run_desktop.py             # Windows 独立窗口启动器（pywebview + 子进程 Streamlit）
+├── run_desktop.spec           # PyInstaller 打包配置
+├── dsh-plugin/                # DeepSeek Harness 插件（Node 工具层 + Python 桥 + 引擎副本）
+├── android/                   # Android WebView 壳 + assets/www 离线 SPA + 构建/签名脚本
+├── static/world/              # 奶油纸纹、品牌封面、图标、字体、说明书 PDF 与配图
+├── docs/                      # API、世界书、打包、Android、素材来源、实测记录、截图
+├── scripts/                   # golden_demo.py、bench_100k.py、build_guide_pdf.py
+└── licenses/                  # 字体 OFL 原文
+```
+
+## 测试与基准
+
+```bash
+# 引擎 + 应用回归（133 项）
+pip install -r requirements.txt
+pip install pytest
+pytest -q
+
+# DSH 插件（Node 内置测试器；端到端用例会实际调用 Python 桥）
+node --test dsh-plugin/test/plugin.test.mjs
+
+# 10 万事件基准（生成 / 回放 / 落库 / 重建 / 检索）
+python scripts/bench_100k.py --events 100000
+```
+
+- 测试夹具：`tests/conftest.py` 会把 `tests/sample_world_source.py` 中保留的示例世界注入到 `test_world` / `test_community` / `test_humanizer`，所以产品仓库是空书架、回归测试仍覆盖多世界逻辑。
+- 插件端到端：真实启动 `dsh-plugin/bridge.py`，覆盖写入、检索、权重不对称、墓碑、关闭重开、SQLite 损坏后的 JSONL 重建。
+- 当前工作副本：133 项 pytest 全绿；插件 4 项 node 测试全过。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/API.md](docs/API.md) | World / MemoryTree / RelationGraph / EventLog / SQLite 持久化 / 配置 |
+| [docs/ENGINE-MEMORY.md](docs/ENGINE-MEMORY.md) | 把长期记忆装进引擎的实测：6,370 → 190–440 tokens |
+| [docs/WORLDBOOK.md](docs/WORLDBOOK.md) | 世界书应用的页面、玩法、世界书六栏（含可选地图）、插件、存档与边界 |
+| [docs/API-KEY-CHECKLIST.md](docs/API-KEY-CHECKLIST.md) | 填 Key 的 30 秒自检清单与常见报错 |
+| [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md) | Windows 独立窗口 exe 打包与验收 |
+| [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md) | Android 手工工具链打包、签名与已知边界 |
+| [docs/WORLD-ART-CREDITS.md](docs/WORLD-ART-CREDITS.md) | 字体、新艺术公有领域装饰、生成插画与品牌素材来源 |
+| [dsh-plugin/README.md](dsh-plugin/README.md) | DSH 插件安装、配置、六个工具与数据布局 |
+| [static/world/guide/夜航世界书-使用说明书.pdf](static/world/guide/夜航世界书-使用说明书.pdf) | 12 章带图 PDF 说明书 |
+
+## 许可
+
+- **代码**（Python、JavaScript、Java、HTML/CSS 等）：[MIT](LICENSE)。
+- **文档与图片**（`docs/`、`static/world/guide/`、`static/world/cover.jpg`、`splash.jpg`、根 README 等）：[CC BY 4.0](LICENSE-DOCS)。
+- **字体**：SIL Open Font License 1.1，原文在 [licenses/fonts](licenses/fonts)。
+- **新艺术 / 工艺美术装饰图**：Alphonse Mucha、William Morris、Talwin Morris 的公有领域作品（详见 [docs/WORLD-ART-CREDITS.md](docs/WORLD-ART-CREDITS.md)）。
+- **场景插画**：由本地 ComfyUI + DreamShaper 8 生成；模型权重不随仓库分发。商用前请自行确认模型许可与所在地法律。
+
+## 安全与隐私
+
+- 仓库不包含任何 API Key；`tests/test_local_settings.py` 里的 Key 是明显的假值。
+- 在线叙事需要你在「我」页填自己的 Key；默认仅存于当前会话内存，勾选「记住在这台电脑上」才写入 `%USERPROFILE%/.dnd_memory_engine/settings.json`（明文，公共电脑请勿勾选）。
+- Android 版把状态放在 WebView 的 `localStorage`；聊天请求只从手机直连你填写的模型 Base URL。
+- 本软件按「现状」提供，不构成任何法律、商业或安全保证；完整免责声明见 [LICENSE](LICENSE)。
+
+## 致谢
+
+- [DeepSeek Harness](https://github.com/deepseek-ai) 的插件机制与本仓库的 DSH 插件；
+- [Streamlit](https://streamlit.io/)、[pywebview](https://pywebview.flowrl.com/)、[Pydantic](https://docs.pydantic.dev/)；
+- 开源字体 Noto Serif SC、Cinzel、Cormorant Garamond、Pinyon Script、IM Fell English；
+- 所有把「AI 记住你」当成一个真问题的人。
+
+**挑一本书，再走进去。**
