@@ -9,7 +9,7 @@
 [![DSH Plugin](https://img.shields.io/badge/DSH-plugin-e4775e?style=flat-square)](dsh-plugin)
 [![GitHub](https://img.shields.io/badge/GitHub-aA111111aa28%2Fnightvoyage-2f2a24?style=flat-square&logo=github)](https://github.com/aA111111aa28/nightvoyage)
 [![Live Site](https://img.shields.io/badge/Pages-live-2f6f5e?style=flat-square&logo=githubpages)](https://aa111111aa28.github.io/nightvoyage/)
-[![Release](https://img.shields.io/badge/release-v1.0.1-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/release-v1.0.2-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.2)
 
 > 这是「夜航」的开源版本：引擎、DSH 插件、桌面端、Android 端和网站全部放进同一个仓库，许可证是宽松的 MIT（代码）+ CC BY 4.0（文档与图片）。
 
@@ -140,7 +140,7 @@ python run_desktop.py
 ### 4. 手机端（Android / GitHub Pages）
 
 - **在线体验**：[https://aa111111aa28.github.io/nightvoyage/](https://aa111111aa28.github.io/nightvoyage/)（仓库 Pages 工作流见 [.github/workflows/pages.yml](.github/workflows/pages.yml)）。网页版把世界和记忆存在浏览器 `localStorage`，不需要服务器。
-- **Android APK**：WebView 壳 + 同样的离线 SPA，支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。可直接下载已签名安装包 [NightVoyage-Worldbook-Android-1.0.1.apk](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.1/NightVoyage-Worldbook-Android-1.0.1.apk)（约 14 MB，Android 7.0+）。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
+- **Android APK**：WebView 壳 + 同样的离线 SPA，支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。可直接下载已签名安装包 [NightVoyage-Worldbook-Android-1.0.2.apk](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.2/NightVoyage-Worldbook-Android-1.0.2.apk)（约 14 MB，Android 7.0+；1.0.2 修复了 Android 15/16 启动闪退）。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
 - **手机上玩**：不需要联网也能建世界、掷 D20、看记忆与时间线；填模型 API Key 后解锁在线叙事。
 
 ## 仓库结构

@@ -89,7 +89,7 @@ $env:Path = "$jdk\bin;$env:Path"
 & "$bt\aapt2.exe" link -o "$out\base.apk" -I $jar `
   --manifest "$main\AndroidManifest.xml" -R "$out\res.zip" -A "$main\assets" `
   --java "$out\gen" --min-sdk-version 24 --target-sdk-version 35 `
-  --version-code 2 --version-name 1.0.1 --auto-add-overlay
+  --version-code 3 --version-name 1.0.2 --auto-add-overlay
 
 # 2) 编译 Java（注意：不加 -bootclasspath，否则 lambda 会找不到 LambdaMetafactory）
 $files = @("$out\gen\com\nightvoyage\worldbook\R.java",
@@ -134,13 +134,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\scripts\sign_android
 
 密钥库与口令一旦丢失，已发布应用将无法覆盖升级；也不要把密钥库、口令或 `.jks` 提交进仓库。
 
-## 7. 已验证的状态（维护者构建，1.0.1）
+## 7. 已验证的状态（维护者构建，1.0.2）
 
-- 包名 `com.nightvoyage.worldbook`，versionCode 2 / versionName 1.0.1，minSdk 24，targetSdk 35，应用名「夜航·世界书」，入口 `com.nightvoyage.worldbook.MainActivity`，权限仅 `android.permission.INTERNET`。
-- 1.0.1 签名包：`apksigner verify` 通过（v2 / v3 为 true）；证书指纹与 1.0.0 相同，可覆盖升级。
+- 包名 `com.nightvoyage.worldbook`，versionCode 3 / versionName 1.0.2，minSdk 24，targetSdk 35，应用名「夜航·世界书」，入口 `com.nightvoyage.worldbook.MainActivity`，权限仅 `android.permission.INTERNET`。
+- 1.0.2 签名包：`apksigner verify` 通过（v2 / v3 为 true）；证书指纹与 1.0.0 / 1.0.1 相同，可覆盖升级。APK SHA-256：`c792abed0b166107e8532863b01ee0988f5cd86e4548ca1e994a7dc0b5090c0e`。
+- 1.0.2 启动加固：移除 `setDecorFitsSystemWindows` / `WindowInsetsController` / `OnApplyWindowInsetsListener` 等 Android 15/16 edge-to-edge 调用；`onCreate` 用 try/catch 包住启动流程，失败时显示「启动失败」页并把堆栈写入 `crash-startup.txt`。
 - 网页层用无头 Edge（390×844 移动视口）端到端验证通过：启动封面 → 空书架 → 教程一键填入示例世界 → 本地审阅 → 发布 → 世界书 5 栏（含文字地图）→ 进场 → D20 掷骰 → 记忆与时间线 → 教程进度 → 「我」页 Key / 10 色 / 导入备份；控制台无错误。
 - 启动画面（`art/launch.jpg` / `art/launch-land.jpg`）与应用图标 `art/icon.png` 已随 assets 打包。
-- **未验证**：维护者本机没有真机 / 模拟器，因此 Java 壳、在线流式对话与 MediaStore 备份未在 Android 运行时实测；首次安装请自行验证。
+- 1.0.2 已由用户在 vivo X Fold3 Pro（OriginOS 7 Fold）真机确认可启动进入大厅；在线流式对话、文件选择与 MediaStore 备份仍建议在真机上逐项验证。
 
 ## 8. 在线体验 / 网站
 

@@ -6,13 +6,13 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -21,12 +21,20 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 4101;
     private static final int CREAM = Color.parseColor("#F7F1E4");
+    private static final int INK = Color.parseColor("#2B2018");
 
     private WebView webView;
     private NightNative bridge;
@@ -36,8 +44,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setupWindow();
+        try {
+            setupWindow();
+            buildContent();
+        } catch (Throwable error) {
+            showStartupError(error);
+        }
+    }
 
+    private void buildContent() {
         final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(CREAM);
 
@@ -48,23 +63,6 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top;
-            int bottom;
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
-                top = bars.top;
-                bottom = bars.bottom;
-            } else {
-                top = insets.getSystemWindowInsetTop();
-                bottom = insets.getSystemWindowInsetBottom();
-            }
-            v.setPadding(0, top, 0, bottom);
-            return insets;
-        });
-        root.requestApplyInsets();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -107,29 +105,26 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
+    /**
+     * Keep the window entirely inside the classic (pre edge-to-edge) layout.
+     * Avoids OEM-specific WindowInsetsController / edge-to-edge crashes on
+     * Android 15/16 foldables while keeping the cream status and nav bars.
+     */
+    @SuppressWarnings("deprecation")
     private void setupWindow() {
         Window window = getWindow();
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
+        window.setStatusBarColor(CREAM);
+        window.setNavigationBarColor(CREAM);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false);
-            WindowInsetsController controller = window.getInsetsController();
-            if (controller != null) {
-                int appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance(appearance, appearance);
-            }
-        } else {
-            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (Build.VERSION.SDK_INT >= 26) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-            window.getDecorView().setSystemUiVisibility(flags);
+        View decor = window.getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        if (Build.VERSION.SDK_INT >= 23) {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
         }
+        if (Build.VERSION.SDK_INT >= 26) {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        decor.setSystemUiVisibility(flags);
     }
 
     private boolean handleNavigation(String url) {
@@ -179,6 +174,43 @@ public class MainActivity extends Activity {
             return false;
         }
         return true;
+    }
+
+    private void showStartupError(Throwable error) {
+        StringWriter sw = new StringWriter();
+        error.printStackTrace(new PrintWriter(sw));
+        String details = error.toString() + "\n\n" + sw.toString();
+        String message = "夜航 · 世界书 启动失败\n\n" + details;
+        try {
+            File dir = getExternalFilesDir(null);
+            if (dir != null) {
+                File out = new File(dir, "crash-startup.txt");
+                FileOutputStream fos = new FileOutputStream(out);
+                try {
+                    fos.write(message.getBytes(StandardCharsets.UTF_8));
+                } finally {
+                    fos.close();
+                }
+            }
+        } catch (Throwable ignored) {
+            // Best effort only; the screen below still shows the trace.
+        }
+        try {
+            ScrollView scroll = new ScrollView(this);
+            scroll.setBackgroundColor(CREAM);
+            TextView view = new TextView(this);
+            view.setText(message + "\n\n请把这页截图发给开发者。");
+            view.setTextColor(INK);
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            view.setTypeface(Typeface.MONOSPACE);
+            view.setTextIsSelectable(true);
+            int pad = (int) (20 * getResources().getDisplayMetrics().density);
+            view.setPadding(pad, pad, pad, pad);
+            scroll.addView(view);
+            setContentView(scroll);
+        } catch (Throwable ignored) {
+            // Nothing else we can do; the system will show the crash dialog.
+        }
     }
 
     @Override
