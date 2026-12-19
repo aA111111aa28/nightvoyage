@@ -153,7 +153,7 @@ def test_ruleset_and_module_reach_prompt(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(wc, "load_profile", lambda: {"ruleset": "grim"})
     prompt = eng.system_prompt("tavern")
     assert "【当前规则书】" in prompt and "灰烬低魔" in prompt
-    assert "绝不替玩家掷骰" in prompt
+    assert "自动掷骰" in prompt and "不得改写" in prompt
     module_prompt = eng.system_prompt("tavern", "seven-lamps")
     assert "【当前模组】" in module_prompt and "七盏灯" in module_prompt
     assert "三幕" in module_prompt and "王座厅" in module_prompt

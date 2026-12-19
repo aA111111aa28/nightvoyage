@@ -786,7 +786,7 @@ def page_hall() -> None:
                 '<div class="hr-row"><span>LOCATIONS / 地点</span><b>' + str(sum(_location_count(w) for w in wc.WORLDS)) + '</b></div>'
                 '<div class="hr-row"><span>MODULES / 模组</span><b>' + str(len(wc.MODULES)).zfill(2) + '</b></div>'
                 '<div class="hr-row"><span>PLUGINS / 插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + '</b></div>'
-                '<div class="hr-row"><span>ENGINE / 引擎</span><b>v1.0.1</b></div>'
+                '<div class="hr-row"><span>ENGINE / 引擎</span><b>v1.0.3</b></div>'
                 '<div class="hr-note">先挑世界，再挑身份。每一本都从第一页开始，你写下的每一句，都会留在书脊里。</div>'
                 '</div></div></div>', unsafe_allow_html=True)
     st.markdown('<div class="howto"><b>怎么开始</b>'
@@ -2161,6 +2161,12 @@ def chat_html(wid: str, loc_id: str) -> str:
         if m.get("role") == "user":
             rows.append(_bubble(me["name"], me["color"], content, "right", "你"))
             continue
+        if m.get("role") == "dice" and isinstance(m.get("check"), dict):
+            rows.append(_dice_card(m["check"]))
+            continue
+        if m.get("role") == "system":
+            rows.append(_system_line(content))
+            continue
         for line in content.splitlines():
             line = line.strip()
             if not line:
@@ -2207,6 +2213,20 @@ def chat_html(wid: str, loc_id: str) -> str:
         ".dm .h{font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:8.5px;letter-spacing:.34em;color:#B08A4F;margin-bottom:6px;text-transform:uppercase;text-align:center}\n"
         ".dm .h::before,.dm .h::after{content:\"❦\";font-family:Georgia,serif;font-size:9px;letter-spacing:0;color:rgba(228,119,94,.68);margin:0 10px;vertical-align:1px}\n"
         ".dm .t{display:block}\n"
+        ".dice-wrap{display:flex;justify-content:center;padding:2px 0 4px;animation:msgIn .45s cubic-bezier(.2,.8,.2,1) both}\n"
+        ".dice-card{display:flex;align-items:center;gap:14px;padding:9px 16px 10px;border:1px solid rgba(176,138,79,.38);border-radius:14px;background:linear-gradient(160deg,rgba(255,252,244,.96),rgba(247,236,215,.92));box-shadow:0 6px 16px rgba(90,68,35,.08),inset 0 1px 0 rgba(255,255,255,.8)}\n"
+        ".dice-card.ok{border-color:rgba(90,150,120,.5)}\n"
+        ".dice-card.fail{border-color:rgba(201,89,66,.5)}\n"
+        ".dice-face{width:46px;height:46px;flex:0 0 46px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(176,138,79,.55);border-radius:10px;background:#FFFDF7;color:#8C5A27;font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:22px;font-weight:600;box-shadow:inset 0 0 0 3px rgba(176,138,79,.1)}\n"
+        ".dice-card.ok .dice-face{color:#3E7A5C;border-color:rgba(90,150,120,.55)}\n"
+        ".dice-card.fail .dice-face{color:#B3452F;border-color:rgba(201,89,66,.55)}\n"
+        ".dice-body{display:flex;flex-direction:column;gap:2px}\n"
+        ".dice-title{font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:8.5px;letter-spacing:.2em;color:#B08A4F;text-transform:uppercase}\n"
+        ".dice-math{font-family:\"Noto Serif SC\",Georgia,serif;font-size:12px;color:#4B3E2D}\n"
+        ".dice-badge{font-family:\"Noto Serif SC\",serif;font-size:12px;font-weight:600;color:#3E7A5C}\n"
+        ".dice-card.fail .dice-badge{color:#B3452F}\n"
+        ".sysline{display:flex;justify-content:center}\n"
+        ".sysline span{padding:5px 14px;border-radius:999px;background:rgba(201,89,66,.1);border:1px solid rgba(201,89,66,.28);color:#9A4A37;font-family:\"Noto Serif SC\",serif;font-size:11.5px;letter-spacing:.03em}\n"
         "@keyframes msgIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}\n"
         "@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n"
     )
@@ -2225,6 +2245,31 @@ def _bubble(name: str, color: str, text: str, side: str, tag: str) -> str:
 def _dm(text: str) -> str:
     return ('<div class="dm"><div class="h">NARRATIVE / 旁白</div><div class="t">' +
             esc(text) + '</div></div>')
+
+
+def _dice_card(check: dict) -> str:
+    ok = bool(check.get("ok"))
+    nat20 = bool(check.get("nat20"))
+    nat1 = bool(check.get("nat1"))
+    label = str(check.get("label") or (str(check.get("stat") or "") + "检定"))
+    stat = str(check.get("stat") or "")
+    roll = str(check.get("roll", 0))
+    mod = str(check.get("mod", 0))
+    total = str(check.get("total", 0))
+    dc = str(check.get("dc", 10))
+    verdict = "成功" if ok else "失败"
+    note = "掷出 20 · 顺势" if nat20 else ("掷出 1 · 逆势" if nat1 else "")
+    math = "d20 " + roll + " + " + stat + " " + mod + " = " + total + " · 难度 " + dc
+    return ('<div class="dice-wrap"><div class="dice-card ' + ("ok" if ok else "fail") + '">'
+            '<div class="dice-face">' + esc(roll) + '</div><div class="dice-body">'
+            '<div class="dice-title">D20 · ' + esc(label) + '</div>'
+            '<div class="dice-math">' + esc(math) + '</div>'
+            '<div class="dice-badge">' + verdict + ((" · " + esc(note)) if note else "") + '</div>'
+            '</div></div></div>')
+
+
+def _system_line(text: str) -> str:
+    return '<div class="sysline"><span>' + esc(text) + '</span></div>'
 
 
 def scene_banner(wid: str, loc_id: str) -> None:
@@ -2420,7 +2465,7 @@ def scene_map_popover(e: wc.WorldEngine, loc_id: str) -> None:
                     go("scene", w=e.meta["id"], l=loc["id"])
 
 
-def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict) -> None:
+def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict, loc_id: str = "") -> None:
     with box("char", "角色", p.get("character") or "玩家"):
         st.markdown('<div style="display:flex;gap:9px;align-items:center;margin-bottom:10px">'
                     '<div class="av" style="background:' + p["color"] + ';width:36px;height:36px;flex:0 0 36px">' +
@@ -2433,12 +2478,18 @@ def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict) -> None:
             st.markdown('<div class="meter"><div class="k"><span>' + esc(k) + '</span><span>' +
                         str(v) + ' / 10</span></div><div class="bar"><i style="width:' +
                         str(min(100, int(v) * 10)) + '%"></i></div></div>', unsafe_allow_html=True)
+        if e.player_state().get("downed"):
+            st.markdown('<div class="empty" style="border-color:rgba(201,89,66,.4);color:#9A4A37">体质归零：你倒下了。先休整，再继续。</div>', unsafe_allow_html=True)
     uc = st.columns(3)
     for col, k in zip(uc, list(sheet.keys())[:3]):
         with col:
             if st.button(k[:1] + "↑", key="up-" + k, help="把「" + k + "」加 1", use_container_width=True):
                 e.patch_sheet(k, 1)
                 st.rerun()
+    if e.player_state().get("downed"):
+        if st.button("休整 · 体质 +3 / 理智 +1", key="rest-" + str(w.get("id")), use_container_width=True):
+            e.rest(loc_id)
+            st.rerun()
     comps = e.party()
     with box("party", "队伍", "同行" if comps else "独行"):
         if comps:
@@ -2627,10 +2678,10 @@ def page_scene() -> None:
                     unsafe_allow_html=True)
     left, mid = st.columns([0.66, 3.2], gap="medium")
     with left:
-        scene_roster(e, p, sheet, w)
+        scene_roster(e, p, sheet, w, loc_id)
     with mid:
         st.markdown('<div class="kicker" style="margin-bottom:6px">DIALOGUE / 现场</div>', unsafe_allow_html=True)
-        components.html(chat_html(wid, loc_id), height=240, scrolling=True)
+        components.html(chat_html(wid, loc_id), height=270, scrolling=True)
         qs = quick_actions(wid, loc_id)
         if qs:
             qcols = st.columns(len(qs))

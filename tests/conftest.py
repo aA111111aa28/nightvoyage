@@ -1,7 +1,7 @@
 """测试专用样例内容。
 
 产品本身不带内置世界/模组/角色（只保留 D20 规则）；需要旧演示内容做回归的
-模块（test_world / test_community / test_humanizer）在 conftest 里临时把
+模块（test_world / test_community / test_humanizer / test_d20）在 conftest 里临时把
 备份的样例常量挂到 world_core 上，测试结束即恢复，不影响产品运行。
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ _SAMPLE_NAMES = (
     "WORLDS", "WORLD_INDEX", "WORLD_MAPS", "RULESETS", "MODULES",
     "CHARACTERS", "SCENE_OPENERS", "LOC_AMBIENT", "OFFLINE_NPC_LINES",
 )
-_SAMPLE_MODULES = {"test_world", "test_community", "test_humanizer"}
+_SAMPLE_MODULES = {"test_world", "test_community", "test_humanizer", "test_d20"}
 
 
 @pytest.fixture(autouse=True)
