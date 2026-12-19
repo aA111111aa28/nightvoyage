@@ -54,7 +54,7 @@ AI 聊得越久，忘得越快？
 - 世界书网站（GitHub Pages）
 
 代码 MIT，文档与插画 CC BY 4.0。
-GitHub：https://github.com/{{GITHUB_SLUG}}
+GitHub：https://github.com/aA111111aa28/nightvoyage
 
 BGM 为原创程序化配乐；配音为 AI TTS；插画为 CC BY 4.0 开源素材。
 ```
