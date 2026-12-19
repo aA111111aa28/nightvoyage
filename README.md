@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/code-MIT-2f6f5e?style=flat-square)](LICENSE)
 [![Docs: CC BY 4.0](https://img.shields.io/badge/docs-CC%20BY%204.0-c95942?style=flat-square)](LICENSE-DOCS)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-b08a4f?style=flat-square)](pyproject.toml)
-[![Tests: 138](https://img.shields.io/badge/tests-138%20passed-6fa98c?style=flat-square)](tests)
+[![Tests: 149](https://img.shields.io/badge/tests-149%20passed-6fa98c?style=flat-square)](tests)
 [![DSH Plugin](https://img.shields.io/badge/DSH-plugin-e4775e?style=flat-square)](dsh-plugin)
 [![GitHub](https://img.shields.io/badge/GitHub-aA111111aa28%2Fnightvoyage-2f2a24?style=flat-square&logo=github)](https://github.com/aA111111aa28/nightvoyage)
 [![Live Site](https://img.shields.io/badge/Pages-live-2f6f5e?style=flat-square&logo=githubpages)](https://aa111111aa28.github.io/nightvoyage/)
-[![Release](https://img.shields.io/badge/release-v1.0.3-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.3)
+[![Release](https://img.shields.io/badge/release-v1.0.4-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.4)
 
 > 这是「夜航」的开源版本：引擎、DSH 插件、桌面端、Android 端和网站全部放进同一个仓库，许可证是宽松的 MIT（代码）+ CC BY 4.0（文档与图片）。
 
@@ -22,11 +22,11 @@
 | 部分 | 位置 | 是什么 |
 | --- | --- | --- |
 | **空间记忆引擎** | [src/spatial_memory](src/spatial_memory) | 纯 Python 库：嵌套空间、实体、事件流水、单边双权重、可剪枝记忆树。零服务依赖，只用 pydantic |
-| **夜航 · 世界书** | [app_world.py](app_world.py) / [app.py](app.py) | Streamlit 世界书应用：写世界、捏角色、D20 自动检定、进场叙事、记忆与时间线。离线规则可玩，填 Key 后接在线模型 |
+| **夜航 · 世界书** | [app_world.py](app_world.py) / [app.py](app.py) | Streamlit 世界书应用：内容工坊（导入剧本 / PDF / 模组、AI 帮写）、写世界、捏角色、D20 自动检定、进场叙事、记忆与时间线。离线规则可玩，填 Key 后接在线模型 |
 | **DSH 插件** | [dsh-plugin](dsh-plugin) | 把引擎装进 DeepSeek Harness 的六个工具：status / remember / recall / relate / inspect / forget |
 | **手机端** | [android](android) | 原生 WebView 壳 + 随包离线 SPA（不用 Streamlit），另可一键部署到 GitHub Pages |
 
-桌面版用 **pywebview + WebView2** 做成独立窗口（不是浏览器标签页），Android 版是独立 APK。两边都出厂为空书架：没有内置世界书、模组和角色，只保留 **核心 D20** 一套规则与七个官方提示词插件。
+桌面版用 **pywebview + WebView2** 做成独立窗口（不是浏览器标签页），Android 版是独立 APK。两边都出厂为空书架：没有内置世界书、模组和角色，只保留 **核心 D20** 一套规则与七个官方提示词插件。空书架怎么变出一局？创作页的 **内容工坊** 可以把剧本、设定集、PDF 或模组拆成「世界书 + 角色 + 规则书 + 模组」，也可以只写一句构想让 AI 起稿。
 
 ## 为什么不是「把聊天记录全塞进上下文」
 
@@ -65,7 +65,11 @@
 | --- | --- |
 | ![场景与地图](docs/world/ui-check/25-exe-hall-map.png) | ![规则](docs/world/ui-check/30-rules.png) |
 
-> 这些截图来自 Windows 1.0.1 独立窗口与浏览器源码版。旧版内置世界的截图不在公开仓库里。
+| 内容工坊 · AI 帮写 | 内容工坊 · 导入与预览 |
+| --- | --- |
+| ![内容工坊 AI 帮写](docs/world/ui-check/34-forge-ai.png) | ![内容工坊导入预览](docs/world/ui-check/35-forge-import.png) |
+
+> 这些截图来自 Windows 独立窗口、浏览器源码版与内容工坊 v1.0.4 验收。旧版内置世界的截图不在公开仓库里。
 
 ## 快速开始
 
@@ -116,10 +120,11 @@ python run_desktop.py
 - **不填 API Key 也能玩**：世界书、角色、D20 自动检定、事件、记忆、时线、离线旁白全部可用并落盘。
 - **D20 自动检定**：描述行动时引擎按关键词判定属性（体质 / 理智 / 声望），自动掷 d20 + 属性对抗难度（10 / 13 / 16），把点数、合计与成败写进场景里的骰子卡；失败扣对应属性，大失败再扣声望，属性归零可以休整恢复。
 - **填 Key 才接在线模型**：在「我」页的 MODEL 一段填 OpenAI 兼容的 Base URL / Key / 模型；Key 只留在当前会话，不进入仓库，也不会被打包。
-- **出厂空书架**：世界书、角色卡、模组都由你在「创作」里写；新手教程里有一键示例《雾港纪事》可以照抄。
+- **内容工坊**：在「创作」页上传或粘贴剧本、设定集、模组（`.txt` / `.md` / `.json` / `.pdf`，上限 8 MB），本地规则会拆成「世界书 + 角色 + 规则书 + 模组」；也可以选一种类型、写一句构想让 AI 起一份草稿（没有 Key 时走离线模板）。解析结果先预览，可分别填入表单修改，也可勾选确认后一键发布整套跑团包。详见 [docs/CONTENT-FORGE.md](docs/CONTENT-FORGE.md)。
+- **出厂空书架**：世界书、角色卡、模组都由你在「创作」里写；新手教程里有一键示例《雾港纪事》可以照抄；也可以直接用内容工坊从现成团本开始。
 - **数据在哪里**：Windows 版在 exe 同目录的 `data/`；源码运行在仓库根目录的 `data/`。删掉某个世界的 `data/worlds/<id>/` 等于重置那个世界。
 
-- **下载 Windows 独立窗口版**：[NightVoyage-Worldbook-Windows-1.0.3.zip](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.3/NightVoyage-Worldbook-Windows-1.0.3.zip)（约 117 MB；解压后运行 `夜航世界书/夜航世界书.exe`，需要 WebView2 Runtime）。
+- **下载 Windows 独立窗口版**：[NightVoyage-Worldbook-Windows-1.0.4.zip](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.4/NightVoyage-Worldbook-Windows-1.0.4.zip)（约 117 MB；解压后运行 `夜航世界书/夜航世界书.exe`，需要 WebView2 Runtime）。
 
 打包 Windows exe 见 [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md)（PyInstaller onedir + pywebview；必须连 `_internal/` 一起分发）。
 
@@ -149,9 +154,10 @@ python run_desktop.py
 ```text
 .
 ├── src/spatial_memory/        # 通用空间记忆引擎（Python 包）
-├── tests/                     # 138 项 pytest 回归；示例世界只存在于 tests/sample_world_source.py
+├── tests/                     # 149 项 pytest 回归；示例世界只存在于 tests/sample_world_source.py
 ├── app_world.py               # 夜航·世界书 Streamlit 应用（世界书 / 场景 / 教程 / 说明书）
 ├── app.py                     # 早期记忆引擎测试面板
+├── content_forge.py           # 内容工坊：导入剧本 / PDF / 模组，AI 帮写，四件套拆分
 ├── game_loop.py / world_core.py / world_audit.py / community.py / humanizer.py / llm_connector.py
 ├── run_desktop.py             # Windows 独立窗口启动器（pywebview + 子进程 Streamlit）
 ├── run_desktop.spec           # PyInstaller 打包配置
@@ -166,7 +172,7 @@ python run_desktop.py
 ## 测试与基准
 
 ```bash
-# 引擎 + 应用回归（138 项）
+# 引擎 + 应用回归（149 项）
 pip install -r requirements.txt
 pip install pytest
 pytest -q
@@ -180,7 +186,7 @@ python scripts/bench_100k.py --events 100000
 
 - 测试夹具：`tests/conftest.py` 会把 `tests/sample_world_source.py` 中保留的示例世界注入到 `test_world` / `test_community` / `test_humanizer`，所以产品仓库是空书架、回归测试仍覆盖多世界逻辑。
 - 插件端到端：真实启动 `dsh-plugin/bridge.py`，覆盖写入、检索、权重不对称、墓碑、关闭重开、SQLite 损坏后的 JSONL 重建。
-- 当前工作副本：138 项 pytest 全绿；插件 4 项 node 测试全过。
+- 当前工作副本：149 项 pytest 全绿；插件 4 项 node 测试全过。
 
 ## 文档
 
@@ -189,6 +195,7 @@ python scripts/bench_100k.py --events 100000
 | [docs/API.md](docs/API.md) | World / MemoryTree / RelationGraph / EventLog / SQLite 持久化 / 配置 |
 | [docs/ENGINE-MEMORY.md](docs/ENGINE-MEMORY.md) | 把长期记忆装进引擎的实测：6,370 → 190–440 tokens |
 | [docs/WORLDBOOK.md](docs/WORLDBOOK.md) | 世界书应用的页面、玩法、世界书六栏（含可选地图）、插件、存档与边界 |
+| [docs/CONTENT-FORGE.md](docs/CONTENT-FORGE.md) | 内容工坊：导入剧本 / PDF / JSON，AI 帮写，四件套预览与发布 |
 | [docs/API-KEY-CHECKLIST.md](docs/API-KEY-CHECKLIST.md) | 填 Key 的 30 秒自检清单与常见报错 |
 | [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md) | Windows 独立窗口 exe 打包与验收 |
 | [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md) | Android 手工工具链打包、签名与已知边界 |

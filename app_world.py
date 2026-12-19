@@ -16,6 +16,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import community as cm
+import content_forge as cf
 import guide_content as guide
 import world_audit as wa
 import world_core as wc
@@ -786,7 +787,7 @@ def page_hall() -> None:
                 '<div class="hr-row"><span>LOCATIONS / 地点</span><b>' + str(sum(_location_count(w) for w in wc.WORLDS)) + '</b></div>'
                 '<div class="hr-row"><span>MODULES / 模组</span><b>' + str(len(wc.MODULES)).zfill(2) + '</b></div>'
                 '<div class="hr-row"><span>PLUGINS / 插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + '</b></div>'
-                '<div class="hr-row"><span>ENGINE / 引擎</span><b>v1.0.3</b></div>'
+                '<div class="hr-row"><span>ENGINE / 引擎</span><b>v1.0.4</b></div>'
                 '<div class="hr-note">先挑世界，再挑身份。每一本都从第一页开始，你写下的每一句，都会留在书脊里。</div>'
                 '</div></div></div>', unsafe_allow_html=True)
     st.markdown('<div class="howto"><b>怎么开始</b>'
@@ -1696,6 +1697,402 @@ def worldbook_review_dialog() -> None:
     _dlg()
 
 
+_FORGE_KINDS = [("worldbook", "世界书"), ("character", "角色"), ("ruleset", "规则"), ("module", "模组")]
+_FORGE_KIND_LABEL = dict(_FORGE_KINDS)
+
+
+def _forge_color(name: str) -> str:
+    palette = list(getattr(wc, "PALETTE", []) or [])
+    if not palette:
+        return "#D95A45"
+    idx = sum(ord(ch) for ch in str(name or "")) % len(palette)
+    return str(palette[idx].get("hex") or "#D95A45")
+
+
+def _forge_apply_worldbook(fields: dict) -> None:
+    fields = wa.normalize_fields(fields or {})
+    if not str(fields.get("name") or "").strip():
+        fields["name"] = "导入的世界"
+    if not str(fields.get("background") or "").strip():
+        fields["background"] = "这本书的第一页还是空白；可以先写下一句背景。"
+    _wb_ensure_state()
+    SS["_wb_reset"] = False
+    SS.pop("_wb_pending_return", None)
+    SS["wb_name"] = str(fields.get("name") or "")
+    SS["wb_background"] = str(fields.get("background") or "")
+    SS["wb_rules_mode"] = "custom"
+    rules_text = "\n".join(str(x) for x in (fields.get("rules") or []))
+    SS["_wb_saved_rules_text"] = rules_text
+    SS["wb_rules_text"] = rules_text
+    SS["wb_locations_text"] = _wb_locations_text(list(fields.get("locations") or []))
+    SS["wb_legends_text"] = "\n".join(str(x) for x in (fields.get("legends") or []))
+    map_data = wa.normalize_map(fields.get("map"))
+    mode = str(map_data.get("mode") or "none")
+    if mode == "text" and map_data.get("text"):
+        SS["wb_map_mode"] = "text"
+        SS["wb_map_text"] = str(map_data.get("text") or "")
+        SS["wb_map_image"] = {}
+    elif mode == "image" and map_data.get("image"):
+        SS["wb_map_mode"] = "image"
+        SS["wb_map_image"] = {"data": str(map_data.get("image") or ""),
+                              "name": str(map_data.get("filename") or "map.png")}
+        SS["wb_map_upload_nonce"] = int(SS.get("wb_map_upload_nonce") or 0) + 1
+    else:
+        SS["wb_map_mode"] = "none"
+        SS["wb_map_text"] = ""
+        SS["wb_map_image"] = {}
+    SS.pop("wb_review_open", None)
+    SS.pop("wb_review", None)
+    SS.pop("wb_pending", None)
+    SS.kind = "worldbook"
+
+
+def _forge_apply_character(ch: dict) -> None:
+    ch = cf.normalize_character(ch) or {"name": "", "role": "旅人", "line": "", "stats": {}, "gear": []}
+    stats = ch.get("stats") or {}
+    SS["kind"] = "character"
+    SS["pc_name"] = str(ch.get("name") or "")
+    SS["pc_role"] = str(ch.get("role") or "旅人")
+    SS["pc_line"] = str(ch.get("line") or "")
+    SS["pc_v1"] = int(stats.get("体质", 6))
+    SS["pc_v2"] = int(stats.get("理智", 6))
+    SS["pc_v3"] = int(stats.get("声望", 4))
+    SS["pc_gear"] = "，".join(str(x) for x in (ch.get("gear") or []))
+    SS["pc_color"] = _forge_color(SS["pc_name"])
+    wid = str(SS.get("w") or "")
+    SS["pc_world"] = wid if wid and wid in wc.WORLD_INDEX else ""
+
+
+def _forge_apply_ruleset(rs: dict) -> None:
+    rs = cf.normalize_ruleset(rs) or {"name": "", "tag": "导入", "desc": "", "bullets": []}
+    SS["kind"] = "ruleset"
+    SS["ru_name"] = str(rs.get("name") or "")
+    SS["ru_tag"] = str(rs.get("tag") or "导入")
+    SS["ru_desc"] = str(rs.get("desc") or "")
+    SS["ru_bullets"] = "\n".join(str(x) for x in (rs.get("bullets") or []))
+
+
+def _forge_apply_module(mod: dict) -> None:
+    mod = cf.normalize_module(mod) or {"title": "", "pitch": "", "scenes": [], "hooks": [], "reward": ""}
+    worlds = [w["id"] for w in wc.WORLDS]
+    SS["kind"] = "module"
+    SS["pm_title"] = str(mod.get("title") or "")
+    SS["pm_level"] = str(mod.get("level") or "1–3 级")
+    SS["pm_players"] = str(mod.get("players") or "1–4 人")
+    SS["pm_length"] = str(mod.get("length") or "2 次聚会")
+    SS["pm_pitch"] = str(mod.get("pitch") or "")
+    SS["pm_scenes"] = "\n".join(str(x) for x in (mod.get("scenes") or []))
+    SS["pm_hooks"] = "\n".join(str(x) for x in (mod.get("hooks") or []))
+    SS["pm_reward"] = str(mod.get("reward") or "")
+    wid = str(SS.get("w") or "")
+    SS["pm_world"] = wid if wid in worlds else (worlds[0] if worlds else "")
+
+
+def _forge_scene_rows_text(scenes: list) -> str:
+    out: list[str] = []
+    for scene in scenes or []:
+        text = str(scene or "").strip()
+        if not text:
+            continue
+        if "|" in text:
+            out.append(text)
+        elif "：" in text:
+            out.append(text.replace("：", "|", 1))
+        elif ":" in text:
+            out.append(text.replace(":", "|", 1))
+        else:
+            out.append(text)
+    return "\n".join(out)
+
+
+def _forge_publish_world(fields: dict, author: str) -> tuple[dict, str]:
+    fields = wa.normalize_fields(fields or {})
+    if not str(fields.get("name") or "").strip() or not str(fields.get("background") or "").strip():
+        raise cf.ForgeError("世界书至少要有名称和背景。")
+    draft = wa.prepare_draft(fields)
+    review = wa.audit_worldbook(draft, ruleset_name="", connector=_connector())
+    final = wa.normalize_fields(review.get("fields") or draft, fallback=draft)
+    payload = wa.build_worldbook_payload(final, rules_mode="custom", ruleset_id="",
+                                         author=author, review=review)
+    item = cm.publish("worldbook", final["name"] or "未命名世界", author, payload)
+    wid = str((item.get("data") or {}).get("id") or item.get("id") or "")
+    return item, wid
+
+
+def _forge_publish_character(ch: dict, author: str, world_id: str = "") -> dict:
+    ch = cf.normalize_character(ch)
+    if not ch:
+        raise cf.ForgeError("角色还需要一个名字。")
+    data = dict(ch)
+    data["world"] = world_id
+    data["quote"] = str(ch.get("line") or "")
+    data["color"] = _forge_color(ch["name"])
+    return cm.publish("character", ch["name"], author, data)
+
+
+def _forge_publish_ruleset(rs: dict, author: str) -> dict:
+    rs = cf.normalize_ruleset(rs)
+    if not rs:
+        raise cf.ForgeError("规则书至少要有名称和一条规则。")
+    return cm.publish("ruleset", rs["name"], author, rs)
+
+
+def _forge_publish_module(mod: dict, author: str, world_id: str) -> dict:
+    mod = cf.normalize_module(mod, world=world_id)
+    if not mod:
+        raise cf.ForgeError("模组还需要标题和至少一幕。")
+    mod["world"] = world_id
+    return cm.publish("module", mod["title"], author, mod)
+
+
+def _forge_publish_all(bundle: dict, author: str) -> list[str]:
+    bundle = bundle or {}
+    published: list[str] = []
+    wid = ""
+    wb = bundle.get("worldbook") or {}
+    if str(wb.get("name") or "").strip() and str(wb.get("background") or "").strip():
+        item, wid = _forge_publish_world(wb, author)
+        published.append("世界书《" + str(item.get("title") or wb.get("name")) + "》")
+    rs = bundle.get("ruleset")
+    if rs:
+        item = _forge_publish_ruleset(rs, author)
+        published.append("规则《" + str(item.get("title") or "") + "》")
+    for ch in (bundle.get("characters") or [])[:cf.MAX_CHARACTERS]:
+        item = _forge_publish_character(ch, author, wid)
+        published.append("角色「" + str(item.get("title") or "") + "」")
+    # 模组必须挂在已发布的世界书上；没有新世界时，用当前选中的已发布世界。
+    if not wid:
+        cur = str(SS.get("w") or "")
+        if cur and cur in wc.WORLD_INDEX:
+            wid = cur
+        elif wc.WORLDS:
+            wid = wc.WORLDS[0]["id"]
+    mod = bundle.get("module")
+    if mod and wid:
+        item = _forge_publish_module(mod, author, wid)
+        published.append("模组《" + str(item.get("title") or "") + "》")
+    return published
+
+
+def _forge_publish_single(kind: str, data: dict, author: str) -> str:
+    if kind == "worldbook":
+        item, _wid = _forge_publish_world(data, author)
+        return "世界书《" + str(item.get("title") or "") + "》"
+    if kind == "ruleset":
+        item = _forge_publish_ruleset(data, author)
+        return "规则《" + str(item.get("title") or "") + "》"
+    if kind == "character":
+        wid = str(SS.get("w") or "")
+        item = _forge_publish_character(data, author, wid if wid in wc.WORLD_INDEX else "")
+        return "角色「" + str(item.get("title") or "") + "」"
+    if kind == "module":
+        wid = str(SS.get("w") or "")
+        if wid not in wc.WORLD_INDEX:
+            if wc.WORLDS:
+                wid = wc.WORLDS[0]["id"]
+            else:
+                raise cf.ForgeError("模组需要依附一本世界书；先把世界书发布出来。")
+        item = _forge_publish_module(data, author, wid)
+        return "模组《" + str(item.get("title") or "") + "》"
+    raise cf.ForgeError("未知的发布类型。")
+
+
+def _forge_preview_text(kind: str, data: dict) -> list[str]:
+    data = data or {}
+    if kind == "worldbook":
+        fields = wa.normalize_fields(data)
+        lines = ["世界书：" + (fields.get("name") or "（未命名）"),
+                 "背景：" + ((fields.get("background") or "") or "（空）"),
+                 "规则 " + str(len(fields.get("rules") or [])) + " 条 · 地点 " +
+                 str(len(fields.get("locations") or [])) + " 处 · 传说 " +
+                 str(len(fields.get("legends") or [])) + " 条" +
+                 (" · 带地图" if fields.get("map") else "")]
+        for loc in (fields.get("locations") or [])[:4]:
+            lines.append("  · " + str(loc.get("name") or "") + "：" + str(loc.get("desc") or ""))
+        return lines
+    if kind == "character":
+        ch = cf.normalize_character(data) or data
+        stats = ch.get("stats") or {}
+        lines = ["角色：" + str(ch.get("name") or "") + " · " + str(ch.get("role") or ""),
+                 "一句话：" + str(ch.get("line") or "（无）")]
+        if stats:
+            lines.append("体质 %s · 理智 %s · 声望 %s" % (stats.get("体质", 6), stats.get("理智", 6), stats.get("声望", 4)))
+        if ch.get("gear"):
+            lines.append("装备：" + "、".join(str(x) for x in ch.get("gear") or []))
+        return lines
+    if kind == "ruleset":
+        rs = cf.normalize_ruleset(data) or data
+        lines = ["规则书：" + str(rs.get("name") or "") + " · " + str(rs.get("tag") or ""),
+                 (str(rs.get("desc") or "") or "（无简介）")]
+        for b in (rs.get("bullets") or [])[:5]:
+            lines.append("  · " + str(b))
+        return lines
+    if kind == "module":
+        mod = cf.normalize_module(data) or data
+        lines = ["模组：" + str(mod.get("title") or ""), str(mod.get("pitch") or "")]
+        for s in (mod.get("scenes") or [])[:4]:
+            lines.append("  · " + str(s))
+        if mod.get("reward"):
+            lines.append("报酬：" + str(mod.get("reward")))
+        return lines
+    return []
+
+
+def _forge_bundle_preview(bundle: dict) -> list[str]:
+    bundle = bundle or {}
+    wb = wa.normalize_fields(bundle.get("worldbook") or {})
+    chars = bundle.get("characters") or []
+    rs = bundle.get("ruleset") or {}
+    mod = bundle.get("module") or {}
+    lines = ["世界书：《" + (wb.get("name") or "（未命名）") + "》",
+             "  " + (wb.get("background") or ""),
+             "  " + "规则 %d 条 · 地点 %d 处 · 传说 %d 条%s" % (
+                 len(wb.get("rules") or []), len(wb.get("locations") or []),
+                 len(wb.get("legends") or []), " · 带地图" if wb.get("map") else "")]
+    if chars:
+        lines.append("角色：" + "、".join(str(c.get("name") or "") for c in chars))
+    if rs.get("name"):
+        lines.append("规则书：" + str(rs.get("name")) + " · " + str(len(rs.get("bullets") or [])) + " 条")
+    if mod.get("title"):
+        lines.append("模组：" + str(mod.get("title")) + " · " + str(len(mod.get("scenes") or [])) + " 幕")
+    if not chars and not rs.get("name") and not mod.get("title"):
+        lines.append("（只识别到世界书；也可以只发布世界书，再继续补充其余内容。）")
+    return lines
+
+
+def _forge_ui(current_kind: str, author: str) -> None:
+    """内容工坊：导入剧本 / PDF / 模组，AI 帮写；产出一份可预览、可改、可发布的跑团包。"""
+    if SS.pop("forge_clear_text", False):
+        SS["forge_text"] = ""
+    items = cm.load()
+    with st.expander("内容工坊 · 导入剧本 / PDF / 模组，或让 AI 帮写", expanded=not wc.WORLDS and not items):
+        st.markdown('<div class="sub" style="font-size:.84rem;line-height:1.8">'
+                    '把手里的团本、设定集、PDF 或自己写的一段话丢进来，夜航会拆成'
+                    '「世界书 + 角色 + 规则书 + 模组」。也可以只写一句话，让 AI 起一份草稿；'
+                    '没有 API Key 时走本地拆分和离线模板，一个字段都不会丢。</div>', unsafe_allow_html=True)
+        tab_import, tab_ai = st.tabs(["导入跑团包", "AI 帮写"])
+        with tab_import:
+            _f_nonce = int(SS.get("forge_file_nonce") or 0)
+            _upload = st.file_uploader("上传剧本 / 设定 / PDF / 模组（.txt .md .json .pdf）",
+                                       type=["txt", "md", "markdown", "json", "pdf"],
+                                       key="forge_file_%d" % _f_nonce)
+            st.text_area("或者直接粘贴文本", height=110, key="forge_text",
+                         placeholder="把世界设定、角色卡、规则书或模组三幕粘在这里……")
+            if st.button("解析并预览", key="forge_parse", type="primary"):
+                try:
+                    if _upload is not None:
+                        raw = _upload.getvalue()
+                        fname = _upload.name
+                    else:
+                        raw = str(SS.get("forge_text") or "").encode("utf-8")
+                        fname = "粘贴文本.txt"
+                    if _upload is None and not str(SS.get("forge_text") or "").strip():
+                        raise cf.ForgeError("先上传一个文件，或把文本粘进上面的框里。")
+                    source = cf.parse_source(fname, raw)
+                    SS["forge_bundle"] = source["bundle"]
+                    SS["forge_source"] = source["source"]
+                    SS["forge_note"] = "已按本地规则拆成跑团包（%d 字）。预览无误后可以分别填入表单，或一键发布。" % source["source"]["chars"]
+                except (cf.ForgeError, ValueError) as exc:
+                    SS.pop("forge_bundle", None)
+                    st.error(str(exc))
+            if SS.get("forge_bundle"):
+                bundle = SS["forge_bundle"]
+                st.info(str(SS.get("forge_note") or "已拆成跑团包，请过目。"))
+                with st.container(border=True):
+                    st.markdown("  \n".join(_forge_bundle_preview(bundle)))
+                    if SS.get("forge_source"):
+                        src = SS["forge_source"] or {}
+                        st.caption("来源：" + str(src.get("filename") or "") + " · " + str(src.get("chars") or 0) + " 字")
+                wb = bundle.get("worldbook") or {}
+                chars = bundle.get("characters") or []
+                rs = bundle.get("ruleset") or {}
+                mod = bundle.get("module") or {}
+                b1, b2, b3, b4 = st.columns(4)
+                with b1:
+                    if st.button("填入世界书", key="forge-apply-wb", use_container_width=True,
+                                 disabled=not (str(wb.get("name") or "").strip() and str(wb.get("background") or "").strip())):
+                        _forge_apply_worldbook(wb)
+                        st.rerun()
+                with b2:
+                    if st.button("填入角色", key="forge-apply-char", use_container_width=True, disabled=not chars):
+                        _forge_apply_character(chars[0])
+                        st.rerun()
+                with b3:
+                    if st.button("填入规则", key="forge-apply-rule", use_container_width=True, disabled=not rs):
+                        _forge_apply_ruleset(rs)
+                        st.rerun()
+                with b4:
+                    if st.button("填入模组", key="forge-apply-mod", use_container_width=True,
+                                 disabled=not (mod and wc.WORLDS)):
+                        _forge_apply_module(mod)
+                        st.rerun()
+                st.checkbox("我确认：以下内容会发布到本机广场，可随时删除", key="forge_confirm")
+                if st.button("一键发布整套跑团包", key="forge-publish-all", type="primary",
+                             use_container_width=True, disabled=not bool(SS.get("forge_confirm"))):
+                    try:
+                        published = _forge_publish_all(bundle, author)
+                        if not published:
+                            raise cf.ForgeError("没有可发布的内容：世界书至少要有名称和背景。")
+                        SS._flash = "已发布：" + "、".join(published) + "。"
+                        SS.pop("forge_bundle", None)
+                        SS.pop("forge_source", None)
+                        SS.pop("forge_note", None)
+                        SS["forge_clear_text"] = True
+                        SS["forge_file_nonce"] = int(SS.get("forge_file_nonce") or 0) + 1
+                        SS["kind"] = "worldbook"
+                        go("worlds")
+                    except cf.ForgeError as exc:
+                        st.error(str(exc))
+        with tab_ai:
+            _ai_kind = st.selectbox("要生成哪一类", [k for k, _ in _FORGE_KINDS],
+                                    index=[k for k, _ in _FORGE_KINDS].index(current_kind)
+                                    if current_kind in _FORGE_KIND_LABEL else 0,
+                                    format_func=lambda x: _FORGE_KIND_LABEL.get(x, x),
+                                    key="forge_ai_kind")
+            st.text_area("一句话构想（可留空，让 AI 给一份完整草稿）", height=80, key="forge_ai_idea",
+                         placeholder="例如：一座退潮时才会露出第二层城区的雾港，守夜人用记忆换灯油。")
+            if st.button("AI 帮我写一份草稿", key="forge_ai_go", type="primary"):
+                ctx = ""
+                _w = str(SS.get("w") or "")
+                if _w and _w in wc.WORLD_INDEX:
+                    meta = wc.WORLD_INDEX[_w] or {}
+                    ctx = str(meta.get("name") or "") + "：" + str(meta.get("blurb") or meta.get("subtitle") or "")
+                try:
+                    res = cf.ai_assist(_ai_kind, str(SS.get("forge_ai_idea") or ""), _connector(), context=ctx)
+                    SS["forge_ai_result"] = {"kind": _ai_kind, **(res or {})}
+                except cf.ForgeError as exc:
+                    st.error(str(exc))
+            res = SS.get("forge_ai_result")
+            if res and res.get("kind") in _FORGE_KIND_LABEL:
+                kind = res["kind"]
+                data = res.get("data") or {}
+                st.info(str(res.get("note") or "草稿已生成。"))
+                with st.container(border=True):
+                    st.markdown("  \n".join(_forge_preview_text(kind, data)))
+                c1, c2 = st.columns(2)
+                with c1:
+                    if st.button("填入表单再改改", key="forge_ai_apply", use_container_width=True):
+                        if kind == "worldbook":
+                            _forge_apply_worldbook(data)
+                        elif kind == "character":
+                            _forge_apply_character(data)
+                        elif kind == "ruleset":
+                            _forge_apply_ruleset(data)
+                        else:
+                            _forge_apply_module(data)
+                        st.rerun()
+                with c2:
+                    if st.button("直接发布这一项", key="forge_ai_publish", use_container_width=True):
+                        try:
+                            label = _forge_publish_single(kind, data, author)
+                            SS._flash = "已发布" + label + "。"
+                            SS.pop("forge_ai_result", None)
+                            SS.kind = kind
+                            st.rerun()
+                        except cf.ForgeError as exc:
+                            st.error(str(exc))
+
+
 def page_create() -> None:
     section("COMMUNITY STUDIO / 创作")
     st.markdown('<div class="sub" style="color:var(--muted);font-size:.86rem;margin-bottom:10px">'
@@ -1704,6 +2101,7 @@ def page_create() -> None:
                 unsafe_allow_html=True)
     _flash()
     author = profile()["name"]
+    _forge_ui(str(SS.get("kind") or "worldbook"), author)
     kinds = [("worldbook", "世界书"), ("character", "角色"), ("ruleset", "规则"),
              ("module", "模组"), ("plugin", "插件")]
     keys = [k for k, _ in kinds]
@@ -1868,33 +2266,43 @@ def page_create() -> None:
             worldbook_review_dialog()
 
     elif kind == "character":
-        with st.form("pub-character"):
-            c1, c2 = st.columns([1.0, 1.0])
-            with c1:
-                name = st.text_input("名字", max_chars=12)
-            with c2:
-                role = st.text_input("身份", max_chars=12, value="旅人")
-            world_opts = [""] + [w["id"] for w in wc.WORLDS]
-            _cw = SS.get("w") if SS.get("w") in world_opts else ""
-            wid = st.selectbox("属于哪本世界书", world_opts, index=world_opts.index(_cw),
-                               format_func=lambda x: wc.WORLD_INDEX[x]["name"] if x else "通用",
-                               key="pc-world")
-            line = st.text_input("一句话（卡片上那句）", max_chars=40, placeholder="剑还在，誓言没了。")
-            c3, c4, c5 = st.columns(3)
-            with c3:
-                v1 = st.number_input("体质", 1, 10, 6)
-            with c4:
-                v2 = st.number_input("理智", 1, 10, 6)
-            with c5:
-                v3 = st.number_input("声望", 1, 10, 4)
-            gear = st.text_input("装备（逗号分隔）", max_chars=60, placeholder="缺口长剑, 褪色的家徽")
-            color_name = st.selectbox("颜色", [x["name"] for x in wc.PALETTE])
-            sent = st.form_submit_button("发布到角色广场", use_container_width=True)
+        SS.setdefault("pc_name", "")
+        SS.setdefault("pc_role", "旅人")
+        SS.setdefault("pc_line", "")
+        SS.setdefault("pc_v1", 6)
+        SS.setdefault("pc_v2", 6)
+        SS.setdefault("pc_v3", 4)
+        SS.setdefault("pc_gear", "")
+        _palette_names = [x["name"] for x in wc.PALETTE]
+        if SS.get("pc_color") not in _palette_names:
+            SS["pc_color"] = _palette_names[0] if _palette_names else ""
+        world_opts = [""] + [w["id"] for w in wc.WORLDS]
+        if SS.get("pc_world") not in world_opts:
+            SS["pc_world"] = SS.get("w") if SS.get("w") in world_opts else ""
+        c1, c2 = st.columns([1.0, 1.0])
+        with c1:
+            name = st.text_input("名字", max_chars=12, key="pc_name")
+        with c2:
+            role = st.text_input("身份", max_chars=12, key="pc_role")
+        wid = st.selectbox("属于哪本世界书", world_opts, index=world_opts.index(SS["pc_world"]),
+                           format_func=lambda x: wc.WORLD_INDEX[x]["name"] if x else "通用",
+                           key="pc_world")
+        line = st.text_input("一句话（卡片上那句）", max_chars=40, placeholder="剑还在，誓言没了。", key="pc_line")
+        c3, c4, c5 = st.columns(3)
+        with c3:
+            v1 = st.number_input("体质", 1, 10, key="pc_v1")
+        with c4:
+            v2 = st.number_input("理智", 1, 10, key="pc_v2")
+        with c5:
+            v3 = st.number_input("声望", 1, 10, key="pc_v3")
+        gear = st.text_input("装备（逗号分隔）", max_chars=60, placeholder="缺口长剑, 褪色的家徽", key="pc_gear")
+        color_name = st.selectbox("颜色", _palette_names, key="pc_color")
+        sent = st.button("发布到角色广场", key="pub-character-send", use_container_width=True)
         if sent:
             if not name.strip():
                 st.warning("先给角色一个名字。")
             else:
-                color = next(x["hex"] for x in wc.PALETTE if x["name"] == color_name)
+                color = next((x["hex"] for x in wc.PALETTE if x["name"] == color_name), "#D95A45")
                 data = {"name": name.strip(), "role": role.strip() or "旅人", "world": wid,
                         "line": line.strip(), "quote": line.strip(), "color": color,
                         "stats": {"体质": int(v1), "理智": int(v2), "声望": int(v3)},
@@ -1904,16 +2312,20 @@ def page_create() -> None:
                 st.rerun()
 
     elif kind == "ruleset":
-        with st.form("pub-ruleset"):
-            c1, c2 = st.columns([1.4, 1.0])
-            with c1:
-                name = st.text_input("规则名", max_chars=24, placeholder="例如：雾港低魔")
-            with c2:
-                tag = st.text_input("一句话标签", max_chars=8, placeholder="硬核")
-            desc = st.text_input("简介", max_chars=80, placeholder="一句话说清这套规则怎么判定。")
-            bullets = st.text_area("条目（每行一条，至少一条）", height=150,
-                                   placeholder="只有火器能伤到雾里的东西。\n每次开枪，记一次「回声」。")
-            sent = st.form_submit_button("发布到规则书广场", use_container_width=True)
+        SS.setdefault("ru_name", "")
+        SS.setdefault("ru_tag", "")
+        SS.setdefault("ru_desc", "")
+        SS.setdefault("ru_bullets", "")
+        c1, c2 = st.columns([1.4, 1.0])
+        with c1:
+            name = st.text_input("规则名", max_chars=24, placeholder="例如：雾港低魔", key="ru_name")
+        with c2:
+            tag = st.text_input("一句话标签", max_chars=8, placeholder="硬核", key="ru_tag")
+        desc = st.text_input("简介", max_chars=80, placeholder="一句话说清这套规则怎么判定。", key="ru_desc")
+        bullets = st.text_area("条目（每行一条，至少一条）", height=150,
+                               placeholder="只有火器能伤到雾里的东西。\n每次开枪，记一次「回声」。",
+                               key="ru_bullets")
+        sent = st.button("发布到规则书广场", key="pub-ruleset-send", use_container_width=True)
         if sent:
             rows = _lines(bullets)
             if not name.strip() or not rows:
@@ -1926,29 +2338,38 @@ def page_create() -> None:
                 st.rerun()
 
     elif kind == "module":
-        with st.form("pub-module"):
-            c1, c2 = st.columns([1.4, 1.0])
-            with c1:
-                title = st.text_input("模组名", max_chars=40, placeholder="例如：雾港的第七盏灯")
-            with c2:
-                _mw_ids = [w["id"] for w in wc.WORLDS]
-                _mw_default = SS.get("w") if SS.get("w") in _mw_ids else _mw_ids[0]
-                wid = st.selectbox("挂在哪本世界书", _mw_ids, index=_mw_ids.index(_mw_default),
-                                   format_func=lambda x: wc.WORLD_INDEX[x]["name"], key="pm-world")
-            c3, c4, c5 = st.columns(3)
-            with c3:
-                level = st.text_input("等级", max_chars=12, value="1–3 级")
-            with c4:
-                players = st.text_input("人数", max_chars=12, value="1–4 人")
-            with c5:
-                length = st.text_input("时长", max_chars=12, value="2 次聚会")
-            pitch = st.text_area("一句话梗概", height=80, placeholder="谁要什么，谁挡路，代价是什么。")
-            scenes = st.text_area("三幕（每行一幕：地点|发生什么）", height=100,
-                                  placeholder="旧码头|先过守夜人这一关\n灯塔|灯油只剩最后一夜\n雾里|有人先开了枪")
-            hooks = st.text_area("钩子（每行一条）", height=80,
-                                 placeholder="守夜人请你查一桩不该发生的失踪")
-            reward = st.text_input("报酬", max_chars=80, placeholder="一盏不灭的灯，以及一个名字。")
-            sent = st.form_submit_button("发布到模组广场", use_container_width=True)
+        _mw_ids = [w["id"] for w in wc.WORLDS]
+        SS.setdefault("pm_title", "")
+        SS.setdefault("pm_level", "1–3 级")
+        SS.setdefault("pm_players", "1–4 人")
+        SS.setdefault("pm_length", "2 次聚会")
+        SS.setdefault("pm_pitch", "")
+        SS.setdefault("pm_scenes", "")
+        SS.setdefault("pm_hooks", "")
+        SS.setdefault("pm_reward", "")
+        if SS.get("pm_world") not in _mw_ids:
+            SS["pm_world"] = SS.get("w") if SS.get("w") in _mw_ids else (_mw_ids[0] if _mw_ids else "")
+        c1, c2 = st.columns([1.4, 1.0])
+        with c1:
+            title = st.text_input("模组名", max_chars=40, placeholder="例如：雾港的第七盏灯", key="pm_title")
+        with c2:
+            wid = st.selectbox("挂在哪本世界书", _mw_ids, index=_mw_ids.index(SS["pm_world"]),
+                               format_func=lambda x: wc.WORLD_INDEX[x]["name"], key="pm_world")
+        c3, c4, c5 = st.columns(3)
+        with c3:
+            level = st.text_input("等级", max_chars=12, key="pm_level")
+        with c4:
+            players = st.text_input("人数", max_chars=12, key="pm_players")
+        with c5:
+            length = st.text_input("时长", max_chars=12, key="pm_length")
+        pitch = st.text_area("一句话梗概", height=80, placeholder="谁要什么，谁挡路，代价是什么。", key="pm_pitch")
+        scenes = st.text_area("三幕（每行一幕：地点|发生什么）", height=100,
+                              placeholder="旧码头|先过守夜人这一关\n灯塔|灯油只剩最后一夜\n雾里|有人先开了枪",
+                              key="pm_scenes")
+        hooks = st.text_area("钩子（每行一条）", height=80,
+                             placeholder="守夜人请你查一桩不该发生的失踪", key="pm_hooks")
+        reward = st.text_input("报酬", max_chars=80, placeholder="一盏不灭的灯，以及一个名字。", key="pm_reward")
+        sent = st.button("发布到模组广场", key="pub-module-send", use_container_width=True)
         if sent:
             scene_rows = _rows(scenes, 2)
             if not title.strip() or not scene_rows:

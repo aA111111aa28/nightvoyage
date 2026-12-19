@@ -6,3 +6,5 @@ streamlit==1.51.0
 pyarrow==26.0.1
 # 桌面独立窗口（WebView2）；Windows 10/11 需已安装 WebView2 Runtime
 pywebview==6.2.1
+# 内容工坊：读取 PDF 跑团本 / 设定集
+pypdf>=5.0

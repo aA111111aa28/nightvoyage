@@ -16,6 +16,7 @@ datas = [
     ("humanizer.py", "."),
     ("llm_connector.py", "."),
     ("local_settings.py", "."),
+    ("content_forge.py", "."),
     ("guide_content.py", "."),
     (".streamlit", ".streamlit"),
     ("src", "src"),
@@ -26,7 +27,7 @@ datas = [
 binaries = []
 hiddenimports = []
 
-for pkg in ("streamlit", "altair", "pyarrow", "pandas", "pydantic", "watchdog", "webview", "pythonnet", "clr_loader"):
+for pkg in ("streamlit", "altair", "pyarrow", "pandas", "pydantic", "watchdog", "webview", "pythonnet", "clr_loader", "pypdf"):
     try:
         pkg_datas, pkg_binaries, pkg_hidden = collect_all(pkg)
     except Exception:  # noqa: BLE001 - 可选包缺失不阻断打包
@@ -35,7 +36,7 @@ for pkg in ("streamlit", "altair", "pyarrow", "pandas", "pydantic", "watchdog", 
     binaries += pkg_binaries
     hiddenimports += pkg_hidden
 
-for meta in ("streamlit", "pyarrow", "pydantic", "pywebview", "pythonnet"):
+for meta in ("streamlit", "pyarrow", "pydantic", "pywebview", "pythonnet", "pypdf"):
     try:
         datas += copy_metadata(meta)
     except Exception:  # noqa: BLE001
