@@ -38,6 +38,12 @@
 
 引擎 API、返回字段与统计项见 [docs/API.md](docs/API.md)；早期把 178 条长期记忆灌进引擎的实测记录见 [docs/ENGINE-MEMORY.md](docs/ENGINE-MEMORY.md)：**全量 6,370 tokens → 检索 190–440 tokens（省 93%–97%）**。
 
+## 开源发布片
+
+[![夜航开源发布片封面](docs/media/launch-poster.jpg)](docs/media/nightvoyage-open-source-1080p.mp4)
+
+点击封面看成片：**86 秒 · 1920×1080 · 30fps**，原创配乐 + AI 配音，附带中文字幕文件。片子里把引擎的四个机制、世界书、DSH 插件和「全部开源」一次讲完；完整规格、字幕和 B 站投稿文案见 [docs/LAUNCH-VIDEO.md](docs/LAUNCH-VIDEO.md)。
+
 ## 截图
 
 **独立窗口启动画面**
