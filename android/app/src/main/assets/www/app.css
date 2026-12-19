@@ -576,8 +576,8 @@ details[open] summary{margin-bottom:10px}
   .world-layout{grid-template-columns:1fr}
   .side-stack{position:static;order:2}
   .loc-list{grid-template-columns:1fr}
-  .tabs{overflow-x:auto;flex-wrap:nowrap;padding-bottom:1px}
-  .tab{flex:0 0 auto;padding:7px 12px 9px}
+  .tabs{overflow-x:auto;flex-wrap:nowrap;padding-bottom:1px;gap:2px}
+  .tab{flex:0 0 auto;padding:7px 8px 9px}
   .form-grid-2,.form-grid-3{grid-template-columns:1fr}
   .stat-inputs{gap:8px}
   .rules-layout{grid-template-columns:1fr}
