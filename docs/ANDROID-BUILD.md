@@ -30,11 +30,12 @@ android/
 
 - 纯 HTML / CSS / JS，无打包器、无框架。世界书、角色、场景、记忆、时间线都存在
   WebView 的 localStorage（键名 `nightvoyage.state.v1`）。
-- 页面：世界大厅 / 世界书 / 角色 / 规则 / 仅核心 D20 / 创作（审阅→发布）/ 新手教程 /
-  说明书 / 我 / 场景（现场、记忆、时间线）。
+- 页面（10 项导航）：世界大厅 / 世界书 / 角色 / 规则 / 仅核心 D20 / 模组 / 插件 / 创作（含创作模组）/ 新手教程 / 说明书 / 我；进入世界后的场景页有 现场、模组、记忆、时间线、物品、设定 六个标签。
+- 模组：三幕主线、钩子、报酬；可「以这个模组开局」，在场景里上一幕 / 下一幕 / 放下模组。
+- 插件：每个世界独立的 7 个开关（物品栏、地图、角色面板、世界输入、时线、动态视觉、人味语感），关掉后场景对应面板即时隐藏；地图关掉时移动列表仍在。
 - 地图支持：文字地图、图片地图（PNG/JPEG/WebP，≤2 MB，Data URI 存储）、引擎自动地图兜底。
-- 手机布局：≤520px 时导航变成 4 列 × 2 行，全部入口直接可见；场景页单列重排。
-- 数据读写：`localStorage`；在「我」页可导出 JSON 备份。
+- 手机布局：≤520px 时导航变成 5 列 × 2 行（10 个入口全部直接可见）；场景页单列重排。
+- 数据读写：`localStorage`（键名 `nightvoyage.android.v1`）；在「我」页可导出 JSON 备份。
 
 ## 3. 原生桥（NightNative）
 
@@ -89,7 +90,7 @@ $env:Path = "$jdk\bin;$env:Path"
 & "$bt\aapt2.exe" link -o "$out\base.apk" -I $jar `
   --manifest "$main\AndroidManifest.xml" -R "$out\res.zip" -A "$main\assets" `
   --java "$out\gen" --min-sdk-version 24 --target-sdk-version 35 `
-  --version-code 3 --version-name 1.0.2 --auto-add-overlay
+  --version-code 4 --version-name 1.0.3 --auto-add-overlay
 
 # 2) 编译 Java（注意：不加 -bootclasspath，否则 lambda 会找不到 LambdaMetafactory）
 $files = @("$out\gen\com\nightvoyage\worldbook\R.java",
@@ -134,14 +135,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\scripts\sign_android
 
 密钥库与口令一旦丢失，已发布应用将无法覆盖升级；也不要把密钥库、口令或 `.jks` 提交进仓库。
 
-## 7. 已验证的状态（维护者构建，1.0.2）
+## 7. 已验证的状态（维护者构建，1.0.3 · Android 完整版）
 
-- 包名 `com.nightvoyage.worldbook`，versionCode 3 / versionName 1.0.2，minSdk 24，targetSdk 35，应用名「夜航·世界书」，入口 `com.nightvoyage.worldbook.MainActivity`，权限仅 `android.permission.INTERNET`。
-- 1.0.2 签名包：`apksigner verify` 通过（v2 / v3 为 true）；证书指纹与 1.0.0 / 1.0.1 相同，可覆盖升级。APK SHA-256：`c792abed0b166107e8532863b01ee0988f5cd86e4548ca1e994a7dc0b5090c0e`。
-- 1.0.2 启动加固：移除 `setDecorFitsSystemWindows` / `WindowInsetsController` / `OnApplyWindowInsetsListener` 等 Android 15/16 edge-to-edge 调用；`onCreate` 用 try/catch 包住启动流程，失败时显示「启动失败」页并把堆栈写入 `crash-startup.txt`。
-- 网页层用无头 Edge（390×844 移动视口）端到端验证通过：启动封面 → 空书架 → 教程一键填入示例世界 → 本地审阅 → 发布 → 世界书 5 栏（含文字地图）→ 进场 → D20 掷骰 → 记忆与时间线 → 教程进度 → 「我」页 Key / 10 色 / 导入备份；控制台无错误。
+- 包名 `com.nightvoyage.worldbook`，versionCode 4 / versionName 1.0.3，minSdk 24，targetSdk 35，应用名「夜航·世界书」，入口 `com.nightvoyage.worldbook.MainActivity`，权限仅 `android.permission.INTERNET`。
+- 1.0.3 新增完整版：模组页（三幕主线、钩子、报酬、以模组开局）、插件页（7 个每世界独立开关）、创作模组页、场景「模组 / 物品 / 设定」标签、模组丝带与上一幕/下一幕/放下模组、插件开关落地（地图/时线/角色面板/物品栏/世界输入/动态视觉/人味语感）。
+- 网页层用无头 Edge（390×844 移动视口）端到端验证通过：10 项导航无溢出 → 空书架 → 教程示例建《雾港纪事》→ 发布 → 模组页 → 示例建「雾港的第七盏灯」→ 以模组开局 → 物品「生锈的钥匙」→ 设定「灯塔只在退潮时亮」→ 推进到第 2 / 3 幕 → 插件页关地图与时线（场景中地图隐藏、移动仍在、时间线标签消失）→ D20 自动检定卡片（声望检定 d20 6 + 2 = 8 / 难度 10 / 失败）→ 记忆 8 条 → 重新打开插件恢复地图与时间线 → 关于页显示「Android 完整版 v1.0.3」→ 规则页只有核心 D20；控制台无错误。
+- 1.0.3 未签名包：`dist\NightVoyage-Worldbook-Android-1.0.3-unsigned.apk`（14,504,698 B）。**签名需在发布者本机执行**：在仓库根目录运行 `一键签名安卓.bat`（或 `android\scripts\sign_android_apk.ps1`），产物默认 `dist\夜航世界书-Android-1.0.3-signed.apk`；请使用与 1.0.2 相同的密钥库以支持覆盖升级。
+- 历史：1.0.2 签名包（versionCode 3，APK SHA-256 `c792abed0b166107e8532863b01ee0988f5cd86e4548ca1e994a7dc0b5090c0e`）曾由用户在 vivo X Fold3 Pro（OriginOS 7 Fold）真机确认可启动进入大厅；在线流式对话、文件选择与 MediaStore 备份仍建议在真机上逐项验证。
+- 1.0.3 的完整版功能通过无头浏览器实测；真机安装与 1.0.2 → 1.0.3 覆盖升级待发布者签名后验证。
 - 启动画面（`art/launch.jpg` / `art/launch-land.jpg`）与应用图标 `art/icon.png` 已随 assets 打包。
-- 1.0.2 已由用户在 vivo X Fold3 Pro（OriginOS 7 Fold）真机确认可启动进入大厅；在线流式对话、文件选择与 MediaStore 备份仍建议在真机上逐项验证。
 
 ## 8. 在线体验 / 网站
 

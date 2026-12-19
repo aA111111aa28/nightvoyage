@@ -31,7 +31,7 @@ $projectRoot = Split-Path -Parent $androidRoot
 if (-not $InputApk) { $InputApk = Join-Path $androidRoot "build\aligned.apk" }
 if (-not $OutFile) {
   $manifestPath = Join-Path $androidRoot "app\src\main\AndroidManifest.xml"
-  $appVersion = "1.0.1"
+  $appVersion = "1.0.3"
   if (Test-Path -LiteralPath $manifestPath) {
     $line = Get-Content -LiteralPath $manifestPath -Encoding UTF8 | Select-String -Pattern 'android:versionName="([^"]+)"' | Select-Object -First 1
     if ($line -and $line.Matches.Count -gt 0) { $appVersion = $line.Matches[0].Groups[1].Value }

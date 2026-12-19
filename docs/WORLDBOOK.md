@@ -247,6 +247,6 @@
 - DM 叙事离线时是模板拼接，质量取决于场景开场与 NPC 台词库。
 - 官方插件七个；社区可发布提示词型插件，第三方代码插件的加载机制（清单 + 权限 + 沙箱）留到下一版。
 - 世界书没写地点时，离线模式停在占位地点「未名之地」；在线模式才会由 DM 在第一回合自动命名。
-- Windows 版是 pywebview（WebView2）独立窗口，不再调起浏览器；Android 版是原生 WebView 壳 + 本地 SPA（手机宽度下导航 4×2、场景单列）。Android 在线流式 / 文件选择 / 备份桥未在真机实测；APK 由发布者用自有密钥签名（见 `docs/ANDROID-BUILD.md`）。
+- Windows 版是 pywebview（WebView2）独立窗口，不再调起浏览器；Android 版 1.0.3 起是完整版原生 WebView 壳 + 本地 SPA：模组、7 个插件开关、物品、设定与场景面板都已对齐桌面（手机宽度下导航 5×2、场景单列）。Android 在线流式 / 文件选择 / 备份桥未在真机实测；APK 由发布者用自有密钥签名（见 `docs/ANDROID-BUILD.md`）。
 - 内容工坊的 PDF 只读文字层，不做 OCR；本地拆分的精度取决于文档是否有清晰标题 / 标签；整套发布不是数据库事务，失败的步骤需要到「我发布的」里清理后重试（见 [CONTENT-FORGE.md](CONTENT-FORGE.md)）。
 - 发布前仍建议自行确认商标、商用授权与 API Key 的本地存储安全（见根目录 `NOTICE` 与 `docs/WORLD-ART-CREDITS.md`）。
