@@ -40,7 +40,7 @@ if (-not $OutFile) {
 }
 if (-not $SdkRoot) {
   if ($env:ANDROID_SDK_ROOT) { $SdkRoot = $env:ANDROID_SDK_ROOT }
-  elseif ($env:ANDROID_HOME) { $SdkRoot = $env:ANDROID_HOME }
+  elseif ($env:ANDROID_HOME) { $SdkRoot = $env:ANDROID_HOME } elseif (Test-Path -LiteralPath "E:\android-tools\sdk") { $SdkRoot = "E:\android-tools\sdk" }
 }
 if (-not $SdkRoot) { Write-Host "[错误] 找不到 Android SDK：请设置 ANDROID_SDK_ROOT / ANDROID_HOME，或传 -SdkRoot <SDK目录>" -ForegroundColor Red; exit 2 }
 $btDir = Join-Path $SdkRoot ("build-tools\" + $BuildToolsVersion)
@@ -48,7 +48,7 @@ $apksigner = Join-Path $btDir "apksigner.bat"
 $zipalign = Join-Path $btDir "zipalign.exe"
 
 if (-not $JdkHome) {
-  if ($env:JAVA_HOME -and (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin\java.exe"))) { $JdkHome = $env:JAVA_HOME }
+  if ($env:JAVA_HOME -and (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin\java.exe"))) { $JdkHome = $env:JAVA_HOME } elseif (Test-Path -LiteralPath "E:\android-tools\jdk17\jdk-17.0.21.1+2\bin\java.exe") { $JdkHome = "E:\android-tools\jdk17\jdk-17.0.21.1+2" }
 }
 $java = if ($JdkHome) { Join-Path $JdkHome "bin\java.exe" } else { "" }
 
