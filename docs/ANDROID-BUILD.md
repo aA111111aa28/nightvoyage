@@ -142,12 +142,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\scripts\sign_android
 
 ## 7. 已验证的状态（维护者构建）
 
-### 1.0.4 · Android 完整版（源码与 E2E 已验证；签名包待本机签名后发布）
+### 1.0.4 · Android 完整版（已签名发布）
 
 - 包名 `com.nightvoyage.worldbook`，versionCode 5 / versionName 1.0.4，minSdk 24，targetSdk 35，应用名「夜航·世界书」，入口 `com.nightvoyage.worldbook.MainActivity`，权限仅 `android.permission.INTERNET`。
 - 1.0.4 新增：记忆工作台（改写 / 固定 / 归档；固定记忆不再随时间衰减，也不会被权重与分数门槛滤掉；归档记忆默认不参与检索，可随时恢复；改写只动正文，不改事件流水）；D20 优势 / 劣势（优势 / 有利 / 占优 / 把握很大 → 掷两次取高，劣势 / 不利 / 被压制 / 处于下风 → 掷两次取低，骰子卡与时间线显示两次骰面）；界面偏好（奶油纸 / 高对比、标准 / 大号、完整 / 减弱动效，存于 localStorage 的 `ui` 字段，高对比会关掉纸纹与玻璃效果）。
 - 网页层用无头 Edge（390×844 移动视口）端到端验证通过（2026-12-20）：10 项导航无溢出 → 空书架 → 教程示例发布《雾港纪事》→ 进入旧码头 → 行动「我强行拔剑砍向守卫，有优势」→ 骰子卡「体质检定 · 优势 · d20 12 / 7（取高） + 8 = 20 / 难度 13 · 成功」→ 记忆工作台共 5 条 → 展开改写一条记忆为「我拔剑砍向守卫（改写后的记忆）」→ 固定（记忆列表出现「固定」标签）→ 归档（共 4 条 · 已归档 1 条，active 列表消失）→ 勾选显示已归档（出现「已归档」标签，工作台 5 条）→ 恢复（共 5 条 · 已归档 0 条）→ 关于页显示「Android 完整版 v1.0.4」→ 高对比 / 大号 / 减弱动效三项写入 localStorage 并刷新后保留 → 规则页含优势 / 劣势说明、不再出现「轻装版」；控制台无 error。大号字体实测 body font-size 14.5px → 17px；高对比 body 背景 rgb(255,253,246)、无背景图。
-- 未签名包：`dist\NightVoyage-Worldbook-Android-1.0.4-unsigned.apk`（14,508,350 B，55 条 zip 条目，testzip None）。签名包待发布者运行根目录 `一键签名安卓.bat`（沿用 1.0.3 的密钥库）后生成 `dist\夜航世界书-Android-1.0.4-signed.apk`，再上传 Release。
+- 签名包：`dist\NightVoyage-Worldbook-Android-1.0.4.apk`（与 `dist\夜航世界书-Android-1.0.4-signed.apk` 同一文件，14,520,803 B，SHA-256 `36f5b92709d19432828993e1e247193b448fadc686233588417c73a1746bf5d1`）；apksigner 校验 v2 / v3 通过（1 signer，RSA 2048，证书 SHA-256 `0fa7b45b4ab9673f0a1d5ade8218a5e47d29fa79e50c33e3604ad839673d3db1`，与 1.0.3 相同，可直接覆盖升级）；58 条 zip 条目，testzip None，包内 `assets/www/app.js` 150,758 B 含 v1.0.4 标记。已上传到 GitHub Release **v1.0.7**。未签名包：`dist\NightVoyage-Worldbook-Android-1.0.4-unsigned.apk`（14,508,350 B，55 条 zip 条目）保留为中间产物。
+- 签名工具修复：1.0.4 更新版本号时曾丢失 `sign_android_apk.ps1` 的 UTF-8 BOM，Windows PowerShell 5.1 解析中文失败；已恢复 BOM，并改为一键脚本先提示拖入/输入密钥库路径（提交 `58c4ff1`）。
 - 截图：`docs/world/ui-check/46-v104-android-dice.png`、`47-v104-android-memory.png`、`48-v104-android-interface.png`。
 
 ### 1.0.3 · Android 完整版（已签名发布）
