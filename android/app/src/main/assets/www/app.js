@@ -136,7 +136,7 @@
       tutorial: { done: [] },
       archives: [],
       currentWorldId: '', currentCharId: '',
-      ui: { worldTab: '背景', sceneTab: '现场', modWorld: '', plugWorld: '' }
+      ui: { worldTab: '背景', sceneTab: '现场', modWorld: '', plugWorld: '', theme: 'cream', font: 'normal', motion: 'full', memShowArchived: false }
     };
   }
 
@@ -158,9 +158,13 @@
     if (!Array.isArray(s.tutorial.done)) s.tutorial.done = [];
     s.tutorial.done = s.tutorial.done.map(function (x) { return parseInt(x, 10); }).filter(function (x, i, a) { return x >= 0 && x < 7 && a.indexOf(x) === i; });
     s.archives = Array.isArray(s.archives) ? s.archives : [];
-    s.ui = Object.assign({ worldTab: '背景', sceneTab: '现场', modWorld: '', plugWorld: '' }, s.ui || {});
+    s.ui = Object.assign({ worldTab: '背景', sceneTab: '现场', modWorld: '', plugWorld: '', theme: 'cream', font: 'normal', motion: 'full', memShowArchived: false }, s.ui || {});
     if (['背景', '规则', '地点', '传说', '地图'].indexOf(s.ui.worldTab) < 0) s.ui.worldTab = '背景';
     if (['现场', '记忆', '时间线', '模组', '物品', '设定'].indexOf(s.ui.sceneTab) < 0) s.ui.sceneTab = '现场';
+    if (['cream', 'contrast'].indexOf(s.ui.theme) < 0) s.ui.theme = 'cream';
+    if (['normal', 'large'].indexOf(s.ui.font) < 0) s.ui.font = 'normal';
+    if (['full', 'reduce'].indexOf(s.ui.motion) < 0) s.ui.motion = 'full';
+    s.ui.memShowArchived = !!s.ui.memShowArchived;
     s.ui.modWorld = String(s.ui.modWorld || '');
     s.ui.plugWorld = String(s.ui.plugWorld || '');
 
@@ -231,7 +235,20 @@
       sc.log = Array.isArray(sc.log) ? sc.log : [];
       sc.memories = Array.isArray(sc.memories) ? sc.memories : [];
       sc.log.forEach(function (e) { if (!e.id) e.id = uid('e'); if (e.pending) { e.pending = false; if (!e.text) e.text = '（上次的旁白没有写完，已按本地规则继续。）'; } });
-      sc.memories.forEach(function (m) { if (!m.id) m.id = uid('m'); });
+      sc.memories = sc.memories.map(function (m, i) {
+        if (!m || typeof m !== 'object') return null;
+        return Object.assign({}, m, {
+          id: String(m.id || uid('m')),
+          text: String(m.text || '').slice(0, 500),
+          tick: Math.max(0, parseInt(m.tick, 10) || 0),
+          weight: typeof m.weight === 'number' ? m.weight : 0.35,
+          kind: String(m.kind || 'note'),
+          locId: String(m.locId || ''),
+          recalls: Math.max(0, parseInt(m.recalls, 10) || 0),
+          pinned: !!m.pinned,
+          archived: !!m.archived
+        });
+      }).filter(Boolean);
       if (!sc.stats || typeof sc.stats !== 'object') sc.stats = { body: 8, sanity: 8, fame: 2 };
       sc.stats.body = clampInt(sc.stats.body, 0, 10, 8);
       sc.stats.sanity = clampInt(sc.stats.sanity, 0, 10, 8);
@@ -337,7 +354,9 @@
       weight: typeof m.weight === 'number' ? m.weight : 0.35,
       kind: m.kind || 'note',
       locId: m.locId || sc.locId || '',
-      recalls: 0
+      recalls: 0,
+      pinned: !!m.pinned,
+      archived: false
     };
     if (!sc.memories) sc.memories = [];
     sc.memories.push(mem);
@@ -361,23 +380,48 @@
     var cand = [];
     (sc.memories || []).forEach(function (m) {
       if (beforeTick && (m.tick || 0) >= beforeTick) return;
-      if (m.kind === 'dice') return;
+      if (m.kind === 'dice' || m.archived) return;
       var ov = overlapSets(q, tokenize(m.text));
       var wt = Number(m.weight || 0.3);
-      var rec = Math.pow(0.9, Math.max(0, (sc.tick || 0) - (m.tick || 0)));
+      var rec = m.pinned ? 1 : Math.pow(0.9, Math.max(0, (sc.tick || 0) - (m.tick || 0)));
       var score = ov * 0.72 + wt * 0.2 + rec * 0.08;
-      if (ov > 0.05 || score > 0.3) cand.push({ m: m, s: score });
+      if (ov > 0.05 || m.pinned || score > 0.3) cand.push({ m: m, s: score });
     });
     cand.sort(function (a, b) { return b.s - a.s; });
     return cand.slice(0, n).map(function (x) { return x.m; });
   }
   function memoryScore(sc, m) {
     var wt = Number(m.weight || 0.3);
-    var rec = Math.pow(0.92, Math.max(0, (sc.tick || 0) - (m.tick || 0)));
+    var rec = m.pinned ? 1 : Math.pow(0.92, Math.max(0, (sc.tick || 0) - (m.tick || 0)));
     return Math.max(0, Math.min(1, wt * 0.65 + rec * 0.25 + Math.min(0.1, (m.recalls || 0) * 0.02)));
   }
   function kindLabel(kind) {
     return { place: '地点', hook: '线索', action: '行动', dice: '判定', note: '记忆', system: '系统' }[kind] || '记忆';
+  }
+  function findMemory(sc, mid) {
+    var arr = (sc && sc.memories) || [];
+    for (var i = 0; i < arr.length; i++) { if (arr[i].id === mid) return arr[i]; }
+    return null;
+  }
+  function editMemory(sc, mid, text) {
+    var m = findMemory(sc, mid);
+    if (!m) { toast('这条记忆已经不存在了。'); return; }
+    var t = String(text || '').trim().slice(0, 400);
+    if (!t) { toast('记忆正文不能为空。'); return; }
+    m.text = t;
+    m.editedAt = now();
+    save();
+    render();
+    toast('记忆已改写（只改正文，不改事件流水）。');
+  }
+  function setMemoryFlag(sc, mid, flag, on) {
+    var m = findMemory(sc, mid);
+    if (!m) { toast('这条记忆已经不存在了。'); return; }
+    if (flag === 'pinned') m.pinned = !!on;
+    if (flag === 'archived') m.archived = !!on;
+    save();
+    render();
+    toast(flag === 'pinned' ? (m.pinned ? '已固定：不再随时间衰减。' : '已取消固定。') : (m.archived ? '已归档：默认不进入检索，可随时恢复。' : '已恢复这条记忆。'));
   }
 
   /* ---------- 场景 ---------- */
@@ -476,10 +520,19 @@
     return null;
   }
 
+  function detectMode(text) {
+    var t = String(text || '');
+    var adv = /(优势|有利|占优|把握很大)/.test(t);
+    var dis = /(劣势|不利|被压制|处于下风)/.test(t);
+    if (adv && !dis) return 'advantage';
+    if (dis && !adv) return 'disadvantage';
+    return 'normal';
+  }
+
   function localNarration(w, loc, action, check, used, sc, ch) {
     var parts = [];
     if (check) {
-      parts.push('骰子落定：d20=' + check.roll + '，' + check.modName + ' ' + check.mod + '，合计 ' + check.total + '，难度 ' + check.dc + '。');
+      parts.push('骰子落定：d20=' + check.roll + (check.mode === 'advantage' ? '（优势，两次取高）' : check.mode === 'disadvantage' ? '（劣势，两次取低）' : '') + '，' + check.modName + ' ' + check.mod + '，合计 ' + check.total + '，难度 ' + check.dc + '。');
       if (check.nat20) parts.push('掷出 20，顺势。');
       else if (check.nat1) parts.push('掷出 1，逆势。');
     }
@@ -528,7 +581,9 @@
       '最近记忆：\n' + (mems || '（暂无）');
     var user = '玩家行动：' + action + '\n';
     if (check) {
-      user += '检定结果（必须遵守）：' + check.label + '，d20=' + check.roll + '，' + check.modName + '=' + check.mod + '，合计 ' + check.total + '，难度 ' + check.dc + '，结果是「' + (check.ok ? '成功' : '失败') + '」。';
+      var modeTxt = check.mode === 'advantage' ? '（优势：两次取高）' : check.mode === 'disadvantage' ? '（劣势：两次取低）' : '';
+      user += '检定结果（必须遵守）：' + check.label + modeTxt + '，d20=' + check.roll + '，' + check.modName + '=' + check.mod + '，合计 ' + check.total + '，难度 ' + check.dc + '，结果是「' + (check.ok ? '成功' : '失败') + '」。';
+      if (check.rolls && check.rolls.length > 1) user += '两次骰面：' + check.rolls.join('、') + '，取 ' + check.roll + '。';
       if (check.nat20) user += '掷出自然 20，格外顺遂，可以多给一层信息。';
       else if (check.nat1) user += '掷出自然 1，失败且留下把柄。';
       user += '\n';
@@ -587,19 +642,23 @@
     var just = addMemory(sc, { text: '你说：' + text, weight: 0.35, kind: 'action', tick: turn, locId: loc.id });
     var recalled = recallMemories(sc, text, 3, turn);
     var rule = detectRule(text);
+    var mode = detectMode(text);
     var check = null;
     if (rule) {
       var dc = /(极难|不可能)/.test(text) ? 16 : /(困难|危险|强行|硬闯|拼命|冒险)/.test(text) ? 13 : 10;
-      var roll = 1 + Math.floor(Math.random() * 20);
+      var rolls = [1 + Math.floor(Math.random() * 20)];
+      if (mode !== 'normal') rolls.push(1 + Math.floor(Math.random() * 20));
+      var roll = mode === 'advantage' ? Math.max.apply(null, rolls) : mode === 'disadvantage' ? Math.min.apply(null, rolls) : rolls[0];
       var mod = Number(sc.stats[rule.stat] || 0);
       var total = roll + mod;
       var nat20 = roll === 20, nat1 = roll === 1;
       var ok = total >= dc;
       if (nat20) ok = true;
       if (nat1) ok = false;
-      check = { label: rule.name + '检定', stat: rule.stat, modName: rule.name, mod: mod, dc: dc, roll: roll, total: total, ok: ok, nat20: nat20, nat1: nat1 };
-      pushLog(sc, { kind: 'dice', tick: turn, roll: roll, mod: mod, modName: rule.name, dc: dc, total: total, ok: ok, nat20: nat20, nat1: nat1 });
-      addMemory(sc, { text: rule.name + '检定：d20=' + roll + '，' + rule.name + '=' + mod + '，合计 ' + total + '，难度 ' + dc + '，' + (ok ? '成功' : '失败'), weight: 0.26, kind: 'dice', tick: turn, locId: loc.id });
+      var modeTag = mode === 'advantage' ? '（优势）' : mode === 'disadvantage' ? '（劣势）' : '';
+      check = { label: rule.name + '检定', stat: rule.stat, modName: rule.name, mod: mod, dc: dc, roll: roll, rolls: rolls, mode: mode, total: total, ok: ok, nat20: nat20, nat1: nat1 };
+      pushLog(sc, { kind: 'dice', tick: turn, roll: roll, rolls: rolls, mode: mode, mod: mod, modName: rule.name, dc: dc, total: total, ok: ok, nat20: nat20, nat1: nat1 });
+      addMemory(sc, { text: rule.name + '检定' + modeTag + '：d20=' + roll + '，' + rule.name + '=' + mod + '，合计 ' + total + '，难度 ' + dc + '，' + (ok ? '成功' : '失败'), weight: 0.26, kind: 'dice', tick: turn, locId: loc.id });
       if (!ok) {
         sc.stats[rule.stat] = Math.max(0, Number(sc.stats[rule.stat] || 0) - 1);
         if (rule.stat === 'body' && sc.stats.body <= 0) {
@@ -744,7 +803,7 @@
       '<div class="stat-row"><span class="k">MEMORIES / 记忆</span><span class="v">' + pad(st.memories) + '</span></div>' +
       '<div class="stat-row"><span class="k">MODULES / 模组</span><span class="v">' + pad(st.modules) + '</span></div>' +
       '<div class="stat-row"><span class="k">SCENES / 启程</span><span class="v">' + pad(st.scenes) + '</span></div>' +
-      '<div class="stat-row"><span class="k">ENGINE / 引擎</span><span class="v">v1.0.3</span></div>' +
+      '<div class="stat-row"><span class="k">ENGINE / 引擎</span><span class="v">v1.0.4</span></div>' +
       '<div class="stat-note">先挑世界，再挑身份。每一本书都从第一页开始；你写下的每一句，都会留在书脊里。</div></div>';
     var hero = '<section class="panel hero"><div class="hero-copy"><div class="script">A Library of Imagined Worlds</div><div class="eyebrow" style="margin-top:2px">01 — WORLD SELECT / 书架</div><h1 class="display">挑一本书，<br><span class="coral">再走进去。</span><span class="underline"></span></h1><p class="lead">这不是一间聊天室，而是一座有年表、有势力、有规矩的藏书楼。每一个世界都是一本厚书：谁在掌权，谁在暗处记账，哪一条规矩会在第三幕要你的命，全都写在纸页上。你带着自己的角色走进去，说过的话、欠下的人情、结下的仇怨，都会被同一套记忆引擎逐条记下——关掉页面再回来，他们仍然认得你。</p><p class="quote">“Every world is a book; every choice, a page.”</p><div class="btn-row"><a class="btn primary big" href="#/create">创建一本世界书 →</a><a class="btn" href="#/tutorial">新手教程</a><a class="btn" href="#/manual">说明书</a></div></div><div class="hero-art" style="background-image:url(\'art/hero.jpg\')">' + statBox + '<div class="hero-cap">NIGHTVOYAGE · A FIELD GUIDE TO IMAGINED WORLDS</div></div></section>';
     var strip = '<div class="steps-strip"><span class="lbl">怎么开始</span><span><b>01</b>挑一本世界书，把背景读完</span><span><b>02</b>选一张角色卡，或当场自己写一个</span><span><b>03</b>挑个地点走进去，说第一句话</span></div>';
@@ -1044,7 +1103,7 @@
   function pageRules() {
     var rows = D20.map(function (r) { return '<li><b>' + esc(r[0]) + '：</b>' + esc(r[1]) + '</li>'; }).join('');
     return '<div class="rules-layout"><div><div class="panel"><div class="kicker-row"><span class="eyebrow">RULESET PLAZA / 规则书</span></div><h2>核心 D20</h2><p class="muted" style="margin:4px 0 12px">三属性、一条难度线，掷骰决定成败。夜航只带这一套判定规则，创建世界书时不用再写 d20 数值。</p><ul class="rule-list">' + rows + '</ul><div class="rule-callout">世界书里的「规则」栏写的是那个世界的魔法浓度、等级与魔法观，不承担判定；判定永远走核心 D20。Android、Windows 与 DSH 插件用的是同一套判定。</div></div>' +
-      '<div class="panel" style="margin-top:16px"><div class="kicker-row"><span class="eyebrow">AT THE TABLE / 在场景里怎么用</span></div><h3 style="margin-bottom:6px">不用手动选骰子</h3><p class="muted" style="margin:0;line-height:1.9">你在场景里输入行动后，引擎会按用词自动选属性：动手、奔跑、硬闯看体质；调查、观察、潜行看理智；说服、交涉、威胁看声望。输入里带「困难 / 危险 / 强行」会把难度提到 13，带「极难 / 不可能」提到 16，否则是 10。判定结果会直接写进旁白与记忆，不需要你另点骰子。</p></div></div>' +
+      '<div class="panel" style="margin-top:16px"><div class="kicker-row"><span class="eyebrow">AT THE TABLE / 在场景里怎么用</span></div><h3 style="margin-bottom:6px">不用手动选骰子</h3><p class="muted" style="margin:0;line-height:1.9">你在场景里输入行动后，引擎会按用词自动选属性：动手、奔跑、硬闯看体质；调查、观察、潜行看理智；说服、交涉、威胁看声望。输入里带「困难 / 危险 / 强行」会把难度提到 13，带「极难 / 不可能」提到 16，否则是 10。写「优势 / 有利 / 占优」会掷两次取高，写「劣势 / 不利 / 被压制」掷两次取低。判定结果会直接写进旁白与记忆，不需要你另点骰子。</p></div></div>' +
       '<aside class="rules-art"><img src="art/dice.jpg" alt="D20 骰子插画"><div class="cap">掷出 20 是顺势，掷出 1 是逆势。骰子不会替你决定故事，只决定代价。</div></aside></div>';
   }
 
@@ -1053,8 +1112,8 @@
     { title: '写第一本世界书', img: 'art/world.jpg', cap: '世界书只写世界本身：背景、规则、地点、传说，可附一张地图。', body: '<p>打开「创作 → 世界书」，填 01 世界名与 02 背景。最少这两栏就能发布；06 地图可以留空，也可以写一段文字或上传一张图。</p><p>最省事的做法：点下面的按钮，到创作页用《雾港纪事》作示例，再改成你自己的名字与地点。</p><p><strong>示例世界《雾港纪事》</strong>：被潮汐与雾包围的自由港，低魔、守夜人、灯塔广场与旧码头。</p>', btn: { act: 'tut-example', label: '去创作页，用示例填表单' } },
     { title: '建一张角色卡', img: 'art/character.jpg', cap: '角色是身份与三条属性，不是另一个人格。', body: '<p>到「角色」页写一个名字、一句自我介绍与三条属性。体质管动作与硬闯，理智管调查与观察，声望管交涉与说服。</p><p>不建角色也能玩：默认的「旅人」会以 8 / 8 / 2 进场。把角色卡设为「当前角色」后，下一次进入新世界会按它初始化属性；已经在进行中的世界不会被追溯修改。</p>', link: { href: '#/chars', label: '去角色页' } },
     { title: '挑一本书，走进第一处地点', img: 'art/scene.jpg', cap: '场景是书页的现场：地点、旁白、你的行动与骰子。', body: '<p>回到「世界书广场」，挑一本已发布的书，点「直接进场」或进入世界书后选一个地点。</p><p>世界书页右侧的「ENTER / 进场」会列出所有地点。第一次进场会落在你选的地点；之后换地点会记作一次移动，并消耗一个回合。</p>', link: { href: '#/worlds', label: '去世界书广场' } },
-    { title: '说第一句话', img: 'art/dice.jpg', cap: '写清楚「做什么、对谁做、做到什么程度」，判定更容易接住你。', body: '<p>在场景底部输入框写你要做的事，按 Enter 或点「执行 →」。比如：「我把信压在桌上，问赛拉这封信原本要送到谁手里。」</p><p>引擎会自动判断要不要掷骰。骰子落定后会显示 d20 + 属性与难度；成功或失败都会写进旁白，并可能增减属性。</p>', btn: { act: 'tut-scene', label: '去第一个世界说第一句话' } },
-    { title: '看记忆与时间线', img: 'art/memory.jpg', cap: '记忆带权重与衰减分；被召回的旧事会变重。', body: '<p>在场景里点「记忆」标签，可以看到当前世界记下的每一条记忆：检索分数、权重、回合与地点。与当前行动用词重叠的旧事会被优先召回，权重增加；太久没被提起的会随时间衰减。</p><p>点「时间线」标签，可以按倒序回看每一回合发生了什么。判定记录也会保留在时间线里。</p>', btn: { act: 'tut-memory', label: '打开第一个世界的记忆' } },
+    { title: '说第一句话', img: 'art/dice.jpg', cap: '写清楚「做什么、对谁做、做到什么程度」，判定更容易接住你。', body: '<p>在场景底部输入框写你要做的事，按 Enter 或点「执行 →」。比如：「我把信压在桌上，问赛拉这封信原本要送到谁手里。」</p><p>引擎会自动判断要不要掷骰：写「优势 / 有利 / 占优」会掷两次取高，写「劣势 / 不利 / 被压制」掷两次取低。骰子落定后会显示 d20 + 属性与难度；成功或失败都会写进旁白，并可能增减属性。</p>', btn: { act: 'tut-scene', label: '去第一个世界说第一句话' } },
+    { title: '看记忆与时间线', img: 'art/memory.jpg', cap: '记忆带权重与衰减分；被召回的旧事会变重。', body: '<p>在场景里点「记忆」标签，可以看到当前世界记下的每一条记忆：检索分数、权重、回合与地点。与当前行动用词重叠的旧事会被优先召回，权重增加；太久没被提起的会随时间衰减。</p><p>下面的「记忆工作台」可以把一条记忆改写、固定（不再衰减）或归档（默认不参与检索）；固定与归档都能随时恢复。</p><p>点「时间线」标签，可以按倒序回看每一回合发生了什么。判定记录也会保留在时间线里。</p>', btn: { act: 'tut-memory', label: '打开第一个世界的记忆' } },
     { title: '用模组与插件扩充世界', img: 'art/map.jpg', cap: '模组是三幕主线，插件是七个可开关的世界功能。', body: '<p>进入世界书页的「地图」标签，可以看到作者地图：文字地图是一张纸页卡片，图片地图会直接铺开，没写地图时引擎会按地点自动画一张节点图。</p><p>到「模组」页可以发布自己的模组，或者用示例「雾港的第七盏灯」开局：三幕会跟着回合推进，可随时放下。到「插件」页可以按世界开关物品栏、地图、角色面板、世界输入、时线、动态视觉与人味语感七项功能。</p>', link: { href: '#/mods', label: '去模组页' } },
     { title: '备份与清空', img: 'art/backup.jpg', cap: '所有内容保存在本机；换设备前先导出 JSON。', body: '<p>到「我」页可以填写 API Key（不填也能离线玩）、导出全部存档为 JSON、导入旧备份，或者清空所有数据。</p><p>导出文件包含世界书、角色、场景、记忆与设置（包括 API Key），请自己妥善保管，不要发给陌生人。</p>', link: { href: '#/me', label: '去「我」页' } }
   ];
@@ -1117,9 +1176,17 @@
     var profile = '<div class="panel me-card"><div class="kicker-row"><span class="eyebrow">PROFILE / 我</span></div><div class="profile-card" style="margin:6px 0 16px"><span class="profile-avatar" style="background:' + safeColor(S.profile.color) + '">' + esc(initial(S.profile.name)) + '</span><div><div class="profile-name">' + esc(S.profile.name) + '</div><div class="profile-sub">' + esc(activeChar().role || '无籍旅人') + ' · 当前角色</div></div></div><form id="profileForm"><div class="field"><label class="label" for="p-name">显示名</label><input class="input" id="p-name" maxlength="16" value="' + esc(S.profile.name) + '"></div><div class="field"><div class="label">名字颜色 <span class="muted small" style="font-weight:400">十色任选</span></div><div class="color-grid">' + colorPicks + '</div><div class="hint">颜色随便挑。真撞上了，NPC 和同行会自己换开，不用你让。</div></div><div class="btn-row"><button type="submit" class="btn primary">保存身份</button></div></form>' +
       '<div class="divider"></div><div class="field" style="margin-bottom:0"><label class="label" for="cur-char">当前使用的角色卡</label><select class="select" id="cur-char">' + charOptions + '</select><div class="hint">换卡只换属性与身份，不会改你上面挑的名字颜色，也不会追溯修改已经进行中的世界。</div></div></div>';
     var api = '<div class="panel me-card"><div class="kicker-row"><span class="eyebrow">MODEL / 在线叙事（可选）</span></div><p class="muted" style="margin:4px 0 12px;font-size:12.5px">不填也能玩：本地规则写旁白、判定、记忆与事件。填了 Key，会把世界书、地点、属性、最近记忆与判定结果交给模型，句子更长、也更能接住你的话。Key 只保存在本机，不写入任何云同步。</p><form id="apiForm" autocomplete="off"><div class="field"><label class="label" for="p-key">API Key</label><div style="display:flex;gap:8px"><input class="input" id="p-key" type="password" placeholder="sk-..." value="' + esc(S.settings.apiKey) + '" autocomplete="off" spellcheck="false"><button type="button" class="btn small" id="toggle-key">显示</button></div></div><div class="form-grid-2"><div class="field"><label class="label" for="p-base">Base URL</label><input class="input" id="p-base" value="' + esc(S.settings.baseUrl) + '" placeholder="https://api.deepseek.com" spellcheck="false"></div><div class="field"><label class="label" for="p-model">模型</label><input class="input" id="p-model" value="' + esc(S.settings.model) + '" placeholder="deepseek-chat" spellcheck="false"></div></div><div class="btn-row"><button type="submit" class="btn primary">保存设置</button><button type="button" class="btn" id="btn-test">测试连接</button></div><div class="status-line" id="api-status"></div></form></div>';
+    function uiRadio(name, value, label, cur) {
+      return '<label class="radio-pick"><input type="radio" name="' + name + '" value="' + value + '"' + (cur === value ? ' checked' : '') + '><span>' + label + '</span></label>';
+    }
+    var uiPanel = '<div class="panel" style="margin-top:18px"><div class="kicker-row"><span class="eyebrow">INTERFACE / 界面</span></div><p class="muted" style="margin:4px 0 10px;font-size:12.5px;line-height:1.8">只影响本机界面，不改存档。高对比会关掉纸纹与玻璃效果；减弱动效会停用大部分过渡。</p><div class="ui-grid">' +
+      '<div class="field"><div class="label">界面主题</div><div class="radio-row">' + uiRadio('ui-theme', 'cream', '奶油纸', S.ui.theme) + uiRadio('ui-theme', 'contrast', '高对比', S.ui.theme) + '</div></div>' +
+      '<div class="field"><div class="label">字体大小</div><div class="radio-row">' + uiRadio('ui-font', 'normal', '标准', S.ui.font) + uiRadio('ui-font', 'large', '大号', S.ui.font) + '</div></div>' +
+      '<div class="field"><div class="label">界面动效</div><div class="radio-row">' + uiRadio('ui-motion', 'full', '完整', S.ui.motion) + uiRadio('ui-motion', 'reduce', '减弱', S.ui.motion) + '</div></div>' +
+      '</div></div>';
     var data = '<div class="panel" style="margin-top:18px"><div class="kicker-row"><span class="eyebrow">ARCHIVE / 存档</span></div><div class="kv-row"><span>世界书</span><span class="v">' + st.worlds + '</span></div><div class="kv-row"><span>地点</span><span class="v">' + st.locs + '</span></div><div class="kv-row"><span>角色卡</span><span class="v">' + st.chars + '</span></div><div class="kv-row"><span>已启程世界</span><span class="v">' + st.scenes + '</span></div><div class="kv-row"><span>记忆</span><span class="v">' + st.memories + '</span></div><div class="btn-row" style="margin-top:14px"><button type="button" class="btn primary" data-act="export">导出存档 JSON</button><label class="btn" for="import-file" style="margin:0">导入存档</label><input id="import-file" class="hidden-file" type="file" accept="application/json,.json"><button type="button" class="btn small danger" data-act="clear-all" style="margin-left:auto">清空所有数据</button></div><div class="hint">导出文件包含全部世界书、角色、场景、记忆与设置（包括 API Key）。请自己妥善保管，不要发给陌生人。导入会整份替换当前存档，请先导出备份。</div></div>' +
-      '<div class="panel" style="margin-top:18px"><div class="kicker-row"><span class="eyebrow">ABOUT / 关于</span></div><h3 style="margin-bottom:4px">夜航 · 世界书 <span class="muted small" style="font-weight:400">Android 完整版 v1.0.3</span></h3><p class="muted" style="margin:0;font-size:12.5px;line-height:1.9">这是与桌面端对齐的完整版：世界书（六栏 + 可选地图）、角色、核心 D20、场景、记忆与时间线、模组（三幕推进）、七个可开关插件、物品栏、世界设定、新手教程、说明书与本地存档，全部离线可玩。世界书与记忆存在本机 localStorage；卸载应用会一起清掉，重要存档请先导出。</p><div class="btn-row" style="margin-top:10px"><a class="btn small" href="#/tutorial">新手教程</a><a class="btn small" href="#/manual">说明书</a><a class="btn small" href="#/rules">核心 D20</a></div></div>';
-    return '<div class="me-grid">' + profile + api + '</div>' + data;
+      '<div class="panel" style="margin-top:18px"><div class="kicker-row"><span class="eyebrow">ABOUT / 关于</span></div><h3 style="margin-bottom:4px">夜航 · 世界书 <span class="muted small" style="font-weight:400">Android 完整版 v1.0.4</span></h3><p class="muted" style="margin:0;font-size:12.5px;line-height:1.9">这是与桌面端对齐的完整版：世界书（六栏 + 可选地图）、角色、核心 D20（含优势 / 劣势）、场景、记忆与时间线、记忆工作台（改写 / 固定 / 归档）、模组（三幕推进）、七个可开关插件、物品栏、世界设定、界面偏好、新手教程、说明书与本地存档，全部离线可玩。世界书与记忆存在本机 localStorage；卸载应用会一起清掉，重要存档请先导出。</p><div class="btn-row" style="margin-top:10px"><a class="btn small" href="#/tutorial">新手教程</a><a class="btn small" href="#/manual">说明书</a><a class="btn small" href="#/rules">核心 D20</a></div></div>';
+    return '<div class="me-grid">' + profile + api + '</div>' + uiPanel + data;
   }
 
   function exportBackup() {
@@ -1227,6 +1294,17 @@
         }
       });
     });
+    $$('input[name="ui-theme"], input[name="ui-font"], input[name="ui-motion"]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        if (!r.checked) return;
+        if (r.name === 'ui-theme') S.ui.theme = r.value;
+        else if (r.name === 'ui-font') S.ui.font = r.value;
+        else if (r.name === 'ui-motion') S.ui.motion = r.value;
+        save();
+        applyPrefs();
+        toast('界面设置已更新。');
+      });
+    });
     var imp = $('#import-file');
     if (imp) imp.addEventListener('change', function () {
       var file = imp.files && imp.files[0]; if (!file) return;
@@ -1248,7 +1326,11 @@
     }
     if (e.kind === 'dice') {
       var extra = e.nat20 ? '掷出自然 20（顺势）：不仅成功，还能多要一个信息。' : e.nat1 ? '掷出自然 1（逆势）：失败，且留下一个把柄。' : '';
-      return '<div class="dice-card ' + (e.ok ? 'ok' : 'fail') + '"><div class="die">' + esc(String(e.roll)) + '</div><div class="dice-line">' + esc(e.modName || '') + '检定 · d20 + ' + esc(String(e.mod)) + ' = <b>' + esc(String(e.total)) + '</b> / 难度 ' + esc(String(e.dc)) + '</div><span class="dice-verdict">' + (e.ok ? '成功' : '失败') + '</span>' + (extra ? '<div class="dice-extra">' + extra + '</div>' : '') + '</div>';
+      var modeName = e.mode === 'advantage' ? '优势' : e.mode === 'disadvantage' ? '劣势' : '';
+      var d20Part = (e.rolls && e.rolls.length > 1)
+        ? 'd20 ' + esc(e.rolls.join(' / ')) + '（' + (e.mode === 'advantage' ? '取高' : '取低') + '）'
+        : 'd20 ' + esc(String(e.roll));
+      return '<div class="dice-card ' + (e.ok ? 'ok' : 'fail') + '"><div class="die">' + esc(String(e.roll)) + '</div><div class="dice-line"><span class="dice-title">' + esc(e.modName || '') + '检定' + (modeName ? ' · ' + modeName : '') + '</span> · ' + d20Part + ' + ' + esc(String(e.mod)) + ' = <b>' + esc(String(e.total)) + '</b> / 难度 ' + esc(String(e.dc)) + '</div><span class="dice-verdict">' + (e.ok ? '成功' : '失败') + '</span>' + (extra ? '<div class="dice-extra">' + extra + '</div>' : '') + '</div>';
     }
     if (e.kind === 'system') return '<div class="system-card">' + esc(e.text || '') + '</div>';
     return '';
@@ -1321,18 +1403,35 @@
         '<div class="btn-row"><button type="button" class="btn small" data-act="module-act" data-id="' + esc(w.id) + '" data-dir="-1">← 上一幕</button><button type="button" class="btn small primary" data-act="module-act" data-id="' + esc(w.id) + '" data-dir="1">下一幕 →</button><button type="button" class="btn small danger" data-act="drop-module" data-id="' + esc(w.id) + '">放下模组</button></div>' +
         '<div class="hint">推进一幕会消耗一个回合，并写进系统记录与记忆。旁白下一回合会自动带上当前这一幕。</div>';
     } else if (tab === '记忆') {
-      var mems = (sc.memories || []).slice().map(function (m) { return { m: m, score: memoryScore(sc, m) }; }).sort(function (a, b) { return b.score - a.score; });
-      var items = mems.map(function (x) {
+      var allMems = (sc.memories || []).slice();
+      var activeCount = allMems.filter(function (m) { return !m.archived; }).length;
+      var archivedCount = allMems.length - activeCount;
+      var mems = allMems.filter(function (m) { return !m.archived; }).map(function (m) { return { m: m, score: memoryScore(sc, m) }; }).sort(function (a, b) { return b.score - a.score; });
+      var memItems = mems.map(function (x) {
         var m = x.m;
         var locName = (locs.filter(function (l) { return l.id === m.locId; })[0] || {}).name || '';
-        return '<div class="memory-item"><div class="memory-score">' + x.score.toFixed(3) + '</div><div class="memory-body">' + esc(m.text) + '<div class="memory-meta">T' + esc(String(m.tick || '')) + ' · 权重 ' + Number(m.weight || 0).toFixed(2) + ' · ' + kindLabel(m.kind) + (locName ? ' · ' + esc(locName) : '') + '</div></div></div>';
+        return '<div class="memory-item"><div class="memory-score">' + x.score.toFixed(3) + '</div><div class="memory-body">' + esc(m.text) + '<div class="memory-meta">' + (m.pinned ? '<span class="mem-flag">固定</span> ' : '') + 'T' + esc(String(m.tick || '')) + ' · 权重 ' + Number(m.weight || 0).toFixed(2) + ' · ' + kindLabel(m.kind) + (locName ? ' · ' + esc(locName) : '') + '</div></div></div>';
       }).join('');
-      body = '<div class="memory-head"><span class="eyebrow">MEMORY TREE / 记忆树</span><span class="muted small">共 ' + (sc.memories || []).length + ' 条 · 被召回的旧事会变重，太久没提起的会变轻</span></div>' + (mems.length ? '<div class="memory-list">' + items + '</div>' : '<p class="muted">还没有记忆。在「现场」里做点什么，或换一个地点，它就会开始生长。</p>');
+      var wbMems = allMems.filter(function (m) { return S.ui.memShowArchived || !m.archived; });
+      wbMems.sort(function (a, b) { return (b.tick || 0) - (a.tick || 0); });
+      var wbHtml = wbMems.map(function (m) {
+        var mid = esc(String(m.id));
+        return '<details class="mem-wb-item"><summary><span class="mem-wb-sum">' + (m.pinned ? '<span class="mem-flag">固定</span> ' : '') + (m.archived ? '<span class="mem-flag archived">已归档</span> ' : '') + 'T' + esc(String(m.tick || '')) + ' · ' + kindLabel(m.kind) + '</span></summary>' +
+          '<textarea class="textarea mem-wb-text" id="mem-edit-' + mid + '" maxlength="400" rows="3">' + esc(m.text) + '</textarea>' +
+          '<div class="btn-row"><button type="button" class="btn small primary" data-act="mem-save" data-id="' + esc(w.id) + '" data-mem="' + mid + '">保存修改</button>' +
+          '<button type="button" class="btn small" data-act="mem-pin" data-id="' + esc(w.id) + '" data-mem="' + mid + '" data-on="' + (m.pinned ? '0' : '1') + '">' + (m.pinned ? '取消固定' : '固定') + '</button>' +
+          '<button type="button" class="btn small" data-act="mem-archive" data-id="' + esc(w.id) + '" data-mem="' + mid + '" data-on="' + (m.archived ? '0' : '1') + '">' + (m.archived ? '恢复' : '归档') + '</button></div></details>';
+      }).join('');
+      var workbench = '<div class="mem-wb"><div class="memory-head" style="margin-top:16px"><span class="eyebrow">MEMORY WORKBENCH / 记忆工作台</span><span class="muted small">共 ' + activeCount + ' 条 · 已归档 ' + archivedCount + ' 条</span></div>' +
+        '<p class="muted small" style="margin:0 0 8px;line-height:1.7">固定：不再随时间衰减，也不会被门槛滤掉；归档：默认不进入检索，可随时恢复；改写只动正文，不改事件流水。</p>' +
+        '<label class="mem-check"><input type="checkbox" id="mem-show-archived"' + (S.ui.memShowArchived ? ' checked' : '') + '> 显示已归档的记忆</label>' +
+        (wbHtml ? '<div class="mem-wb-list">' + wbHtml + '</div>' : '<p class="muted">还没有记忆。在「现场」里做点什么，或换一个地点，它就会开始生长。</p>') + '</div>';
+      body = '<div class="memory-head"><span class="eyebrow">MEMORY TREE / 记忆树</span><span class="muted small">共 ' + activeCount + ' 条 · 被召回的旧事会变重，太久没提起的会变轻</span></div>' + (mems.length ? '<div class="memory-list">' + memItems + '</div>' : '<p class="muted">还没有可用的记忆。在「现场」里做点什么，或换一个地点，它就会开始生长。</p>') + workbench;
     } else if (tab === '时间线') {
       var entries = sc.log.slice().reverse();
       var tl = entries.map(function (e) {
         var text = '';
-        if (e.kind === 'dice') text = 'd20=' + e.roll + ' + ' + (e.modName || '') + ' ' + e.mod + ' = ' + e.total + ' / 难度 ' + e.dc + ' → ' + (e.ok ? '成功' : '失败');
+        if (e.kind === 'dice') text = 'd20=' + ((e.rolls && e.rolls.length > 1) ? e.rolls.join('/') + '（' + (e.mode === 'advantage' ? '取高' : '取低') + '）' : e.roll) + ' + ' + (e.modName || '') + ' ' + e.mod + ' = ' + e.total + ' / 难度 ' + e.dc + ' → ' + (e.ok ? '成功' : '失败');
         else text = e.text || (e.pending ? '正在落笔…' : '');
         return '<div class="tl-item"><div class="tl-k">T' + esc(String(e.tick || '')) + ' · ' + ({ narr: '旁白', player: '行动', dice: '判定', travel: '移动', system: '系统' }[e.kind] || '记录') + '</div><div class="tl-t">' + esc(text) + '</div></div>';
       }).join('');
@@ -1614,6 +1713,13 @@
     if (page === 'world' || page === 'scene') return 'worlds';
     return page;
   }
+  function applyPrefs() {
+    if (!S) return;
+    var b = document.body; if (!b) return;
+    b.classList.toggle('theme-contrast', S.ui.theme === 'contrast');
+    b.classList.toggle('font-large', S.ui.font === 'large');
+    b.classList.toggle('motion-reduce', S.ui.motion === 'reduce');
+  }
   function updateChrome(active, title) {
     var nav = $('#nav');
     if (nav) nav.innerHTML = NAV.map(function (n) {
@@ -1646,6 +1752,7 @@
     else if (page === 'me') { title = '我'; active = 'me'; html = pageMe(); }
     else { title = '世界大厅'; html = pageHome(); }
     var view = $('#view'); if (view) view.innerHTML = html;
+    applyPrefs();
     updateChrome(navActive(page), title);
     if (LAST_ROUTE !== location.hash) { try { window.scrollTo(0, 0); } catch (e) { } }
     LAST_ROUTE = location.hash;
@@ -1654,6 +1761,8 @@
 
   function afterRender(page, args) {
     if (page === 'scene') {
+      var mShow = $('#mem-show-archived');
+      if (mShow) mShow.addEventListener('change', function () { S.ui.memShowArchived = !!mShow.checked; save(); render(); });
       var lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight;
       var btn = $('#btn-send');
       if (btn) btn.addEventListener('click', function () { submitAction(args[0]); });
@@ -1751,6 +1860,22 @@
       save();
       toast((pm[pid] ? '已启用：' : '已关闭：') + ({ inventory: '物品栏', map: '地图', sheet: '角色面板', worldinput: '世界输入', timeline: '时线', sceneart: '动态视觉', voice: '人味语感' }[pid] || pid));
       render();
+      return;
+    }
+    if (act === 'mem-save') {
+      var scm = S.scenes[id]; var mid = el.getAttribute('data-mem') || '';
+      var ta = document.getElementById('mem-edit-' + mid);
+      if (scm) editMemory(scm, mid, ta ? ta.value : '');
+      return;
+    }
+    if (act === 'mem-pin') {
+      var scp = S.scenes[id];
+      if (scp) setMemoryFlag(scp, el.getAttribute('data-mem') || '', 'pinned', el.getAttribute('data-on') === '1');
+      return;
+    }
+    if (act === 'mem-archive') {
+      var sca = S.scenes[id];
+      if (sca) setMemoryFlag(sca, el.getAttribute('data-mem') || '', 'archived', el.getAttribute('data-on') === '1');
       return;
     }
     if (act === 'inv-add') { addInventory(id); return; }

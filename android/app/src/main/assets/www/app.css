@@ -703,3 +703,43 @@ details[open] summary{margin-bottom:10px}
   .module-ribbon{align-items:flex-start;flex-direction:column}
 }
 @media (prefers-reduced-motion: reduce){.scene-art .log-panel::before{animation:none}}
+/* ---------- v1.0.4 记忆工作台 / D20 优势 / 界面偏好 ---------- */
+.dice-title{font-weight:600;color:var(--ink)}
+.mem-flag{display:inline-block;padding:0 6px;border-radius:999px;background:rgba(217,90,62,.12);color:var(--coral2);border:1px solid rgba(217,90,62,.28);font-size:9.5px;letter-spacing:.06em;line-height:1.55;vertical-align:1px}
+.mem-flag.archived{background:rgba(111,163,139,.12);color:#4f7d68;border-color:rgba(111,163,139,.32)}
+.mem-wb{margin-top:18px;border-top:1px dashed rgba(176,138,79,.38);padding-top:12px}
+.mem-check{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-bottom:8px;cursor:pointer}
+.mem-check input{accent-color:var(--coral)}
+.mem-wb-list{display:flex;flex-direction:column;gap:6px}
+.mem-wb-item{border:1px solid rgba(176,138,79,.28);background:rgba(255,252,245,.82);border-radius:10px;padding:8px 11px}
+.mem-wb-item summary{cursor:pointer;font-size:11.5px;color:var(--ink2);line-height:1.7;list-style:none}
+.mem-wb-item summary::-webkit-details-marker{display:none}
+.mem-wb-item summary::before{content:"▸";display:inline-block;width:14px;color:var(--brass);transition:transform .18s ease}
+.mem-wb-item[open] summary::before{transform:rotate(90deg)}
+.mem-wb-sum{display:inline;letter-spacing:.02em}
+.mem-wb-text{width:100%;margin:8px 0;min-height:84px;font-size:12.5px;line-height:1.7}
+.mem-wb-item .btn-row{gap:6px;flex-wrap:wrap}
+.mem-wb-item .btn.small{padding:5px 10px;font-size:11px;min-height:30px}
+.ui-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.radio-row{display:flex;gap:6px;flex-wrap:wrap}
+.radio-pick{position:relative;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--brass-soft);background:rgba(255,252,244,.75);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--ink2);cursor:pointer;transition:all .18s ease}
+.radio-pick input{position:absolute;opacity:0;pointer-events:none}
+.radio-pick:has(input:checked){border-color:var(--coral);background:#fff7ef;color:var(--coral2);font-weight:600;box-shadow:0 3px 10px rgba(217,90,62,.14)}
+.radio-pick:has(input:checked)::before{content:"•";font-size:14px;line-height:1;color:var(--coral)}
+:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+body.theme-contrast{background-color:#fffdf6;background-image:none;--paper:#fffdf6;--paper2:#fffaf0;--card:#fffef9;--card2:#fff7e6;--ink:#1b1610;--ink2:#2b231a;--muted:#574b3b;--faint:#6d604e;--brass:#785628;--brass-soft:rgba(120,86,40,.55);--coral:#c9482c;--coral2:#a73a24;--mint:#467a62}
+body.theme-contrast .rail,body.theme-contrast .panel,body.theme-contrast .banner,body.theme-contrast .stat-box,body.theme-contrast .composer,body.theme-contrast .modal-card,body.theme-contrast .memory-item,body.theme-contrast .mem-wb-item{backdrop-filter:none;box-shadow:none;background-color:var(--card)}
+body.theme-contrast .panel,body.theme-contrast .memory-item,body.theme-contrast .mem-wb-item,body.theme-contrast .banner,body.theme-contrast .stat-box{border-color:rgba(120,86,40,.55)}
+body.theme-contrast .narr-text,body.theme-contrast .bubble,body.theme-contrast .memory-body,body.theme-contrast .tl-t,body.theme-contrast .muted,body.theme-contrast .hint{color:var(--ink2)}
+body.theme-contrast .scene-art .log-panel::before{display:none}
+body.font-large{font-size:17px}
+body.font-large .bubble,body.font-large .memory-body,body.font-large .tl-t,body.font-large .narr-text,body.font-large .plugin-desc,body.font-large .module-pitch,body.font-large .rule-list,body.font-large .inv-main,body.font-large .mem-wb-text{font-size:14.6px}
+body.font-large .composer-input{font-size:15.5px}
+body.font-large .memory-meta,body.font-large .composer-note,body.font-large .hint{font-size:12px}
+body.motion-reduce *,body.motion-reduce *::before,body.motion-reduce *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media (max-width:900px){
+  .ui-grid{grid-template-columns:1fr}
+}
+@media (max-width:520px){
+  .mem-wb-item .btn-row .btn{flex:1 1 auto}
+}

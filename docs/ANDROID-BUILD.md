@@ -29,12 +29,13 @@ android/
 ## 2. 网页层（assets/www）
 
 - 纯 HTML / CSS / JS，无打包器、无框架。世界书、角色、场景、记忆、时间线都存在
-  WebView 的 localStorage（键名 `nightvoyage.state.v1`）。
+  WebView 的 localStorage（键名 `nightvoyage.android.v1`）。
 - 页面（10 项导航）：世界大厅 / 世界书 / 角色 / 规则 / 仅核心 D20 / 模组 / 插件 / 创作（含创作模组）/ 新手教程 / 说明书 / 我；进入世界后的场景页有 现场、模组、记忆、时间线、物品、设定 六个标签。
 - 模组：三幕主线、钩子、报酬；可「以这个模组开局」，在场景里上一幕 / 下一幕 / 放下模组。
 - 插件：每个世界独立的 7 个开关（物品栏、地图、角色面板、世界输入、时线、动态视觉、人味语感），关掉后场景对应面板即时隐藏；地图关掉时移动列表仍在。
 - 地图支持：文字地图、图片地图（PNG/JPEG/WebP，≤2 MB，Data URI 存储）、引擎自动地图兜底。
 - 手机布局：≤520px 时导航变成 5 列 × 2 行（10 个入口全部直接可见）；场景页单列重排。
+- 1.0.4 新增（对齐桌面 v1.0.7）：记忆工作台（改写 / 固定 / 归档）、D20 优势 / 劣势（两次取高 / 取低，触发词见规则页）、界面偏好（奶油纸 / 高对比、标准 / 大号、完整 / 减弱动效，存于 `ui` 字段并随刷新保留）。
 - 数据读写：`localStorage`（键名 `nightvoyage.android.v1`）；在「我」页可导出 JSON 备份。
 
 ## 3. 原生桥（NightNative）
@@ -90,7 +91,7 @@ $env:Path = "$jdk\bin;$env:Path"
 & "$bt\aapt2.exe" link -o "$out\base.apk" -I $jar `
   --manifest "$main\AndroidManifest.xml" -R "$out\res.zip" -A "$main\assets" `
   --java "$out\gen" --min-sdk-version 24 --target-sdk-version 35 `
-  --version-code 4 --version-name 1.0.3 --auto-add-overlay
+  --version-code 5 --version-name 1.0.4 --auto-add-overlay
 
 # 2) 编译 Java（注意：不加 -bootclasspath，否则 lambda 会找不到 LambdaMetafactory）
 $files = @("$out\gen\com\nightvoyage\worldbook\R.java",
@@ -135,14 +136,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\scripts\sign_android
 
 密钥库与口令一旦丢失，已发布应用将无法覆盖升级；也不要把密钥库、口令或 `.jks` 提交进仓库。
 
-## 7. 已验证的状态（维护者构建，1.0.3 · Android 完整版）
+## 7. 已验证的状态（维护者构建）
 
-- 包名 `com.nightvoyage.worldbook`，versionCode 4 / versionName 1.0.3，minSdk 24，targetSdk 35，应用名「夜航·世界书」，入口 `com.nightvoyage.worldbook.MainActivity`，权限仅 `android.permission.INTERNET`。
+### 1.0.4 · Android 完整版（源码与 E2E 已验证；签名包待本机签名后发布）
+
+- 包名 `com.nightvoyage.worldbook`，versionCode 5 / versionName 1.0.4，minSdk 24，targetSdk 35，应用名「夜航·世界书」，入口 `com.nightvoyage.worldbook.MainActivity`，权限仅 `android.permission.INTERNET`。
+- 1.0.4 新增：记忆工作台（改写 / 固定 / 归档；固定记忆不再随时间衰减，也不会被权重与分数门槛滤掉；归档记忆默认不参与检索，可随时恢复；改写只动正文，不改事件流水）；D20 优势 / 劣势（优势 / 有利 / 占优 / 把握很大 → 掷两次取高，劣势 / 不利 / 被压制 / 处于下风 → 掷两次取低，骰子卡与时间线显示两次骰面）；界面偏好（奶油纸 / 高对比、标准 / 大号、完整 / 减弱动效，存于 localStorage 的 `ui` 字段，高对比会关掉纸纹与玻璃效果）。
+- 网页层用无头 Edge（390×844 移动视口）端到端验证通过（2026-12-20）：10 项导航无溢出 → 空书架 → 教程示例发布《雾港纪事》→ 进入旧码头 → 行动「我强行拔剑砍向守卫，有优势」→ 骰子卡「体质检定 · 优势 · d20 12 / 7（取高） + 8 = 20 / 难度 13 · 成功」→ 记忆工作台共 5 条 → 展开改写一条记忆为「我拔剑砍向守卫（改写后的记忆）」→ 固定（记忆列表出现「固定」标签）→ 归档（共 4 条 · 已归档 1 条，active 列表消失）→ 勾选显示已归档（出现「已归档」标签，工作台 5 条）→ 恢复（共 5 条 · 已归档 0 条）→ 关于页显示「Android 完整版 v1.0.4」→ 高对比 / 大号 / 减弱动效三项写入 localStorage 并刷新后保留 → 规则页含优势 / 劣势说明、不再出现「轻装版」；控制台无 error。大号字体实测 body font-size 14.5px → 17px；高对比 body 背景 rgb(255,253,246)、无背景图。
+- 未签名包：`dist\NightVoyage-Worldbook-Android-1.0.4-unsigned.apk`（14,508,350 B，55 条 zip 条目，testzip None）。签名包待发布者运行根目录 `一键签名安卓.bat`（沿用 1.0.3 的密钥库）后生成 `dist\夜航世界书-Android-1.0.4-signed.apk`，再上传 Release。
+- 截图：`docs/world/ui-check/46-v104-android-dice.png`、`47-v104-android-memory.png`、`48-v104-android-interface.png`。
+
+### 1.0.3 · Android 完整版（已签名发布）
+
 - 1.0.3 新增完整版：模组页（三幕主线、钩子、报酬、以模组开局）、插件页（7 个每世界独立开关）、创作模组页、场景「模组 / 物品 / 设定」标签、模组丝带与上一幕/下一幕/放下模组、插件开关落地（地图/时线/角色面板/物品栏/世界输入/动态视觉/人味语感）。
-- 网页层用无头 Edge（390×844 移动视口）端到端验证通过：10 项导航无溢出 → 空书架 → 教程示例建《雾港纪事》→ 发布 → 模组页 → 示例建「雾港的第七盏灯」→ 以模组开局 → 物品「生锈的钥匙」→ 设定「灯塔只在退潮时亮」→ 推进到第 2 / 3 幕 → 插件页关地图与时线（场景中地图隐藏、移动仍在、时间线标签消失）→ D20 自动检定卡片（声望检定 d20 6 + 2 = 8 / 难度 10 / 失败）→ 记忆 8 条 → 重新打开插件恢复地图与时间线 → 关于页显示「Android 完整版 v1.0.3」→ 规则页只有核心 D20；手机端场景 6 个标签在 390 宽下收紧间距后一屏放下，控制台无错误。
 - 1.0.3 签名包已发布到 GitHub Release **v1.0.5**，并在 **v1.0.7** 作为 Android 完整版资产再次附带：资产 `NightVoyage-Worldbook-Android-1.0.3.apk`（14,516,707 B，SHA-256 `fbeb3c8be3df18317dc40e2643b414e70a35d03532b6ff4a4cf53f066159aba2`）；apksigner 校验 v2 / v3 通过，证书 SHA-256 与 1.0.2 相同（`0fa7b45b4ab9673f0a1d5ade8218a5e47d29fa79e50c33e3604ad839673d3db1`），可直接覆盖升级。未签名包 `dist\NightVoyage-Worldbook-Android-1.0.3-unsigned.apk`（14,504,698 B）保留为中间产物。
+- 1.0.3 的历史 E2E：10 项导航无溢出 → 空书架 → 教程示例建《雾港纪事》→ 发布 → 模组页 → 示例建「雾港的第七盏灯」→ 以模组开局 → 物品「生锈的钥匙」→ 设定「灯塔只在退潮时亮」→ 推进到第 2 / 3 幕 → 插件页关地图与时线 → D20 自动检定卡片 → 记忆 8 条 → 恢复地图与时间线 → 关于页「Android 完整版 v1.0.3」；手机端场景 6 个标签在 390 宽下收紧间距后一屏放下，控制台无错误。
 - 历史：1.0.2 签名包（versionCode 3，APK SHA-256 `c792abed0b166107e8532863b01ee0988f5cd86e4548ca1e994a7dc0b5090c0e`）曾由用户在 vivo X Fold3 Pro（OriginOS 7 Fold）真机确认可启动进入大厅；在线流式对话、文件选择与 MediaStore 备份仍建议在真机上逐项验证。
-- 1.0.3 的完整版功能通过无头浏览器实测；签名包已就绪，真机安装与 1.0.2 → 1.0.3 覆盖升级待发布者在手机上确认。
 - 启动画面（`art/launch.jpg` / `art/launch-land.jpg`）与应用图标 `art/icon.png` 已随 assets 打包。
 
 ## 8. 在线体验 / 网站
