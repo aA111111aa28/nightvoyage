@@ -6,9 +6,12 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
+import os
 import re
 import time
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -22,6 +25,7 @@ import world_audit as wa
 import world_core as wc
 
 ROOT = Path(__file__).parent
+APP_VERSION = "1.0.5"
 ART = ROOT / "docs" / "world" / "art"
 ART_UI = ART / "ui"
 
@@ -707,6 +711,62 @@ div[data-testid="stPopoverBody"]:has(.wmap){max-width:600px!important;min-width:
 .guide-step p{margin:0;color:var(--ink2);line-height:1.85;font-size:.9rem}
 .guide-step .tags{margin-top:8px}
 @media(max-width:900px){.guide-layout{grid-template-columns:1fr}.guide-toc{position:static}.guide-hero{grid-template-columns:1fr}.startgrid{grid-template-columns:1fr}.guide-cards{grid-template-columns:1fr}}
+/* ---------- v1.0.5: first-run, scene tabs, memory ---------- */
+.hero.hero-compact{padding:26px 42px 24px;margin-bottom:14px}
+.hero.hero-compact .hero-grid{gap:32px}
+.hero.hero-compact h1{font-size:clamp(2.15rem,3.4vw,3.0rem);margin:.16rem 0 .48rem}
+.hero.hero-compact h1 .hl{padding-bottom:9px}
+.hero.hero-compact p{line-height:1.82;font-size:.94rem;max-width:650px}
+.hero.hero-compact .hero-quote{display:none}
+.hero.hero-compact .hero-spec{padding:12px 16px 12px 22px}
+.hero.hero-compact .hr-row{padding:6px 0}
+.hero.hero-compact .hr-note{margin-top:8px}
+.startcard.compact{margin-top:0;padding:17px 24px 15px;border-radius:16px}
+.startcard.compact h2{font-size:1.34rem;margin:.22rem 0 .28rem}
+.startcard.compact p.lead{line-height:1.75;font-size:.9rem}
+.startcard.compact .startgrid{margin-top:11px;gap:10px}
+.startcard.compact .startgrid>div{padding:9px 13px}
+.startcard.compact .startgrid b{font-size:.95rem}
+.startcard.compact .startgrid em{font-size:.77rem;line-height:1.55}
+.modechip{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid var(--brass-soft);background:rgba(255,252,244,.8);font-family:var(--display);font-size:9px;letter-spacing:.14em;color:var(--muted);margin-right:8px;white-space:nowrap}
+.modechip.on{border-color:rgba(90,150,120,.45);color:#3E7A5C;background:rgba(156,201,179,.18)}
+.mcard{border:1px solid var(--brass-soft);border-radius:12px;padding:10px 13px;background:rgba(255,253,247,.72);margin:0 0 8px}
+.mcard-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.mcard-top b{font-family:var(--serif);font-size:1.02rem;color:var(--coral2);font-variant-numeric:tabular-nums}
+.mcard-top span{font-family:var(--display);font-size:9.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.mcard-sum{font-family:var(--serif);color:var(--ink2);line-height:1.8;font-size:.9rem;margin-top:4px}
+/* ---------- v1.0.5: scene main tabs ---------- */
+.scene-panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:2px 0 10px;flex-wrap:wrap}
+.scene-panel-head .kicker{margin:0}
+.scene-panel-head .sub{margin:0}
+.mem-card{display:flex;gap:12px;border:1px solid var(--brass-soft);border-radius:12px;padding:11px 14px;background:rgba(255,253,247,.78);margin-bottom:8px;box-shadow:0 3px 10px rgba(120,90,50,.04)}
+.mem-rank{font-family:var(--display);font-size:10px;letter-spacing:.08em;color:var(--brass);padding-top:3px;min-width:22px}
+.mem-body{flex:1;min-width:0}
+.mem-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:4px}
+.mem-top b{font-family:var(--serif);font-size:1.05rem;color:var(--coral2);font-variant-numeric:tabular-nums}
+.mem-pill{font-size:.68rem;color:var(--muted);border:1px solid var(--brass-soft);border-radius:999px;padding:1px 8px;background:rgba(255,255,255,.45);white-space:nowrap}
+.mem-loc{font-size:.72rem;color:var(--faint);margin-left:auto;white-space:nowrap}
+.mem-sum{font-family:var(--serif);color:var(--ink2);line-height:1.8;font-size:.92rem}
+.mem-bar{height:3px;border-radius:999px;background:rgba(176,138,79,.14);margin-top:8px;overflow:hidden}
+.mem-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--coral));border-radius:999px}
+.tl-item{border-left:2px solid rgba(176,138,79,.35);padding:2px 0 10px 14px;margin-left:6px;position:relative}
+.tl-item::before{content:"";position:absolute;left:-5px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 3px rgba(255,253,247,.9)}
+.tl-top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-family:var(--display);font-size:9.5px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.tl-top b{color:var(--coral2);font-size:10px}
+.tl-text{font-family:var(--serif);color:var(--ink2);line-height:1.75;font-size:.9rem;margin-top:2px}
+.mod-panel{border:1px solid rgba(201,89,66,.34);border-radius:14px;padding:15px 18px 14px;background:linear-gradient(155deg,rgba(255,248,238,.96),rgba(250,235,219,.7));margin-bottom:12px}
+.mod-panel h3{font-family:var(--display);font-size:1.35rem;margin:2px 0 4px;color:var(--ink)}
+.mod-meta{font-family:var(--display);font-size:9.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.mod-pitch{font-family:var(--serif);line-height:1.85;color:var(--ink2);font-size:.94rem}
+.act-row{display:flex;gap:10px;padding:7px 0;border-top:1px dashed rgba(176,138,79,.24)}
+.act-row b{font-family:var(--display);font-size:10px;letter-spacing:.08em;color:var(--coral2);white-space:nowrap;padding-top:2px}
+.act-row span{font-family:var(--serif);color:var(--ink2);line-height:1.7;font-size:.88rem}
+.mod-sub{font-family:var(--display);font-size:9.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin:12px 0 4px}
+.hook-list{margin:0;padding-left:18px;font-family:var(--serif);color:var(--ink2);line-height:1.75;font-size:.88rem}
+.reward-line{font-family:var(--serif);color:var(--ink2);font-size:.88rem;margin-top:6px}
+.inv-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px dashed rgba(176,138,79,.24);padding:8px 2px;font-family:var(--serif);color:var(--ink2)}
+.inv-row b{font-weight:600}
+.inv-row .q{color:var(--muted);font-size:.8rem}
 </style>"""
 st.markdown(CSS, unsafe_allow_html=True)
 
@@ -734,13 +794,18 @@ def topbar() -> None:
     world_name = ""
     if page in ("world", "scene", "mods") and SS.get("w") in wc.WORLD_INDEX:
         world_name = " / " + wc.WORLD_INDEX[SS.w]["name"]
+    bits = []
+    if wc.WORLDS:
+        bits.append("WORLDS " + str(len(wc.WORLDS)).zfill(2))
+        bits.append("LOCATIONS " + str(sum(_location_count(w) for w in wc.WORLDS)).zfill(2))
+    else:
+        bits.append("FIRST SHELF")
+    bits.append("PLUGINS " + str(len(wc.PLUGINS)).zfill(2))
+    bits.append("EVENT-SOURCED")
     st.markdown(
         '<div class="pagehead"><div class="ph-t"><b>' + esc(label + world_name) +
         '</b><span>WORLDBOOK ENGINE / D&amp;D</span></div>'
-        '<div class="ph-r">WORLDS ' + str(len(wc.WORLDS)).zfill(2) +
-        ' · PLUGINS ' + str(len(wc.PLUGINS)).zfill(2) +
-        ' · LOCATIONS ' + str(sum(_location_count(w) for w in wc.WORLDS)).zfill(2) +
-        ' · EVENT-SOURCED</div></div>', unsafe_allow_html=True)
+        '<div class="ph-r">' + " · ".join(bits) + '</div></div>', unsafe_allow_html=True)
 
 
 def back(label: str, page: str, **kw) -> None:
@@ -776,44 +841,33 @@ def _rows(text: str, n: int) -> list[list[str]]:
 # 一、世界大厅
 # =====================================================================
 def page_hall() -> None:
-    st.markdown('<div class="hero"><div class="hero-grid"><div>'
-                '<div class="script">A Library of Imagined Worlds</div>'
-                '<div class="kicker">01 — WORLD SELECT / 书架</div>'
-                '<h1>挑一本书，<br><span class="hl">再走进去。</span></h1>'
-                '<p>这不是一间聊天室，而是一座有年表、有势力、有规矩的藏书楼。每一个世界都是一本厚书：谁在掌权，谁在暗处记账，哪一条规矩会在第三幕要你的命，全都写在纸页上。你带着自己的角色走进去，说过的话、欠下的人情、结下的仇怨，都会被同一套记忆引擎逐条记下——关掉页面再回来，他们仍然认得你。</p>'
-                '<div class="hero-quote">“Every world is a book; every choice, a page.”</div>'
-                '</div><div class="hero-spec">'
-                '<div class="hr-row"><span>WORLDS / 世界</span><b>' + str(len(wc.WORLDS)).zfill(2) + '</b></div>'
-                '<div class="hr-row"><span>LOCATIONS / 地点</span><b>' + str(sum(_location_count(w) for w in wc.WORLDS)) + '</b></div>'
-                '<div class="hr-row"><span>MODULES / 模组</span><b>' + str(len(wc.MODULES)).zfill(2) + '</b></div>'
-                '<div class="hr-row"><span>PLUGINS / 插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + '</b></div>'
-                '<div class="hr-row"><span>ENGINE / 引擎</span><b>v1.0.4</b></div>'
-                '<div class="hr-note">先挑世界，再挑身份。每一本都从第一页开始，你写下的每一句，都会留在书脊里。</div>'
-                '</div></div></div>', unsafe_allow_html=True)
-    st.markdown('<div class="howto"><b>怎么开始</b>'
-                '<span>01&nbsp; 挑一本世界书，把世界观读完</span>'
-                '<span>02&nbsp; 选一张角色卡，或当场自己写一个</span>'
-                '<span>03&nbsp; 挑个地点走进去，说第一句话</span></div>',
-                unsafe_allow_html=True)
-    cta = st.columns([1, 4])[0]
-    with cta:
-        if st.button("创建一本世界 →", key="hall-create", type="primary", use_container_width=True):
-            SS.kind = "worldbook"
-            go("create")
-
-    if not wc.WORLDS:
+    empty = not wc.WORLDS
+    if empty:
         st.markdown(
-            '<div class="startcard">'
+            '<div class="hero hero-compact"><div class="hero-grid"><div>'
+            '<div class="script">A Library of Imagined Worlds</div>'
+            '<div class="kicker">01 — THE FIRST SHELF / 第一本书</div>'
+            '<h1>写下第一本，<br><span class="hl">再走进去。</span></h1>'
+            '<p>书架上还没有书。写下一座城、一条规矩、一个你想带进去的人——然后让引擎替你记住之后发生的每一件事。谁在掌权，谁在暗处记账，哪一句话会在第三幕要你的命，都会留在书脊里。</p>'
+            '</div><div class="hero-spec">'
+            '<div class="hr-row"><span>ENGINE / 引擎</span><b>v' + APP_VERSION + '</b></div>'
+            '<div class="hr-row"><span>PLUGINS / 插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + '</b></div>'
+            '<div class="hr-row"><span>MEMORY / 记忆</span><b>READY</b></div>'
+            '<div class="hr-row"><span>D20 / 判定</span><b>READY</b></div>'
+            '<div class="hr-note">书架空着，因为第一本书该由你来写。</div>'
+            '</div></div></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="startcard compact">'
             '<div class="kicker">THE FIRST SHELF / 第一本书</div>'
             '<h2>书架上还没有书，正好由你来写第一本。</h2>'
             '<p class="lead">引擎已经装好：六栏世界书、D20 判定、角色卡、模组、插件与事件记忆都在。'
-            '你只需要写下一个地方，然后带一个人走进去。写过的每一句话都会落进存档，关掉程序再回来，他们仍然记得。</p>'
+            '写下一个地方，带一个人走进去；关掉程序再回来，他们仍然记得。</p>'
             '<div class="startgrid">'
             '<div><span>01</span><b>写一本世界书</b><em>名字、背景、规矩、地点、传说，还可附文字或图片地图。</em></div>'
             '<div><span>02</span><b>做一个角色</b><em>写一句身份、三项属性与装备；也可以只带一个旅人进去。</em></div>'
             '<div><span>03</span><b>走进第一个地点</b><em>每个回合都会存进事件流水，关系与记忆跟着世界一起长大。</em></div>'
             '</div></div>', unsafe_allow_html=True)
-        e1, e2, e3 = st.columns([1.25, 1.1, 2.4])
+        e1, e2, e3 = st.columns([1.35, 1.15, 2.4])
         with e1:
             if st.button("写第一本世界书 →", key="hall-empty-create", type="primary", use_container_width=True):
                 SS.kind = "worldbook"
@@ -822,8 +876,38 @@ def page_hall() -> None:
             if st.button("打开新手教程", key="hall-empty-tutorial", use_container_width=True):
                 go("tutorial")
         with e3:
-            st.markdown('<div class="sub" style="padding-top:9px">第一次用？跟着教程走一遍，五分钟就能开第一局。也可以先翻说明书。</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sub" style="padding-top:9px">第一次用？教程会带你用示例世界走完第一局；也可以先翻说明书。</div>', unsafe_allow_html=True)
+        st.markdown('<div class="howto" style="margin-top:14px"><b>怎么开始</b>'
+                    '<span>01&nbsp; 用示例或自己写一本世界书</span>'
+                    '<span>02&nbsp; 选一张角色卡，或当场自己写一个</span>'
+                    '<span>03&nbsp; 挑个地点走进去，说第一句话</span></div>',
+                    unsafe_allow_html=True)
     else:
+        st.markdown(
+            '<div class="hero"><div class="hero-grid"><div>'
+            '<div class="script">A Library of Imagined Worlds</div>'
+            '<div class="kicker">01 — WORLD SELECT / 书架</div>'
+            '<h1>挑一本书，<br><span class="hl">再走进去。</span></h1>'
+            '<p>这不是一间聊天室，而是一座有年表、有势力、有规矩的藏书楼。每一个世界都是一本厚书：谁在掌权，谁在暗处记账，哪一条规矩会在第三幕要你的命，全都写在纸页上。你带着自己的角色走进去，说过的话、欠下的人情、结下的仇怨，都会被同一套记忆引擎逐条记下——关掉页面再回来，他们仍然认得你。</p>'
+            '<div class="hero-quote">“Every world is a book; every choice, a page.”</div>'
+            '</div><div class="hero-spec">'
+            '<div class="hr-row"><span>WORLDS / 世界</span><b>' + str(len(wc.WORLDS)).zfill(2) + '</b></div>'
+            '<div class="hr-row"><span>LOCATIONS / 地点</span><b>' + str(sum(_location_count(w) for w in wc.WORLDS)) + '</b></div>'
+            '<div class="hr-row"><span>MODULES / 模组</span><b>' + str(len(wc.MODULES)).zfill(2) + '</b></div>'
+            '<div class="hr-row"><span>PLUGINS / 插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + '</b></div>'
+            '<div class="hr-row"><span>ENGINE / 引擎</span><b>v' + APP_VERSION + '</b></div>'
+            '<div class="hr-note">先挑世界，再挑身份。每一本都从第一页开始，你写下的每一句，都会留在书脊里。</div>'
+            '</div></div></div>', unsafe_allow_html=True)
+        st.markdown('<div class="howto"><b>怎么开始</b>'
+                    '<span>01&nbsp; 挑一本世界书，把世界观读完</span>'
+                    '<span>02&nbsp; 选一张角色卡，或当场自己写一个</span>'
+                    '<span>03&nbsp; 挑个地点走进去，说第一句话</span></div>',
+                    unsafe_allow_html=True)
+        cta = st.columns([1, 4])[0]
+        with cta:
+            if st.button("创建一本世界 →", key="hall-create", type="primary", use_container_width=True):
+                SS.kind = "worldbook"
+                go("create")
         c1, c2 = st.columns([2.5, 1.0])
         with c1:
             section("AVAILABLE WORLDS / " + str(len(wc.WORLDS)) + " 本已开放")
@@ -868,7 +952,7 @@ def page_hall() -> None:
                         '<div class="row"><span>地点</span><b>' + str(sum(_location_count(w) for w in wc.WORLDS)) + '</b></div>'
                         '<div class="row"><span>模组</span><b>' + str(len(wc.MODULES)) + '</b></div>'
                         '<div class="row"><span>插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + ' 官方</b></div>'
-                        '<div class="row"><span>引擎</span><b>v1.0 release</b></div>'
+                        '<div class="row"><span>引擎</span><b>v' + APP_VERSION + '</b></div>'
                         '</div>', unsafe_allow_html=True)
             st.markdown('<div class="sub" style="margin-top:10px">对话会落进事件流水。关掉浏览器，存档还在。</div>', unsafe_allow_html=True)
             if st.button("去做一张角色卡 →", use_container_width=True):
@@ -883,7 +967,6 @@ def page_hall() -> None:
             st.markdown('<div class="plrow"><div class="pl-ico">' + pl["icon"] +
                         '</div><div><b>' + esc(pl["name"]) + '</b><span>' + esc(pl["desc"]) + '</span></div></div>',
                         unsafe_allow_html=True)
-
 
 # =====================================================================
 # 二、世界书广场 + 单本详情
@@ -1965,7 +2048,7 @@ def _forge_ui(current_kind: str, author: str) -> None:
     if SS.pop("forge_clear_text", False):
         SS["forge_text"] = ""
     items = cm.load()
-    with st.expander("内容工坊 · 导入剧本 / PDF / 模组，或让 AI 帮写", expanded=not wc.WORLDS and not items):
+    with st.expander("内容工坊 · 导入剧本 / PDF / 模组，或让 AI 帮写（可选）", expanded=False):
         st.markdown('<div class="sub" style="font-size:.84rem;line-height:1.8">'
                     '把手里的团本、设定集、PDF 或自己写的一段话丢进来，夜航会拆成'
                     '「世界书 + 角色 + 规则书 + 模组」。也可以只写一句话，让 AI 起一份草稿；'
@@ -1973,9 +2056,10 @@ def _forge_ui(current_kind: str, author: str) -> None:
         tab_import, tab_ai = st.tabs(["导入跑团包", "AI 帮写"])
         with tab_import:
             _f_nonce = int(SS.get("forge_file_nonce") or 0)
-            _upload = st.file_uploader("上传剧本 / 设定 / PDF / 模组（.txt .md .json .pdf）",
+            _upload = st.file_uploader("上传剧本 / 设定 / PDF / 模组（单个 ≤ 8 MB）",
                                        type=["txt", "md", "markdown", "json", "pdf"],
                                        key="forge_file_%d" % _f_nonce)
+            st.caption("支持 .txt .md .markdown .json .pdf；单个文件不超过 8 MB。上传框里的 200 MB 是组件固定文案，以这里为准。")
             st.text_area("或者直接粘贴文本", height=110, key="forge_text",
                          placeholder="把世界设定、角色卡、规则书或模组三幕粘在这里……")
             if st.button("解析并预览", key="forge_parse", type="primary"):
@@ -2101,7 +2185,6 @@ def page_create() -> None:
                 unsafe_allow_html=True)
     _flash()
     author = profile()["name"]
-    _forge_ui(str(SS.get("kind") or "worldbook"), author)
     kinds = [("worldbook", "世界书"), ("character", "角色"), ("ruleset", "规则"),
              ("module", "模组"), ("plugin", "插件")]
     keys = [k for k, _ in kinds]
@@ -2404,6 +2487,8 @@ def page_create() -> None:
                 SS._flash = "已发布插件「" + name.strip() + "」，去插件页装进一个世界。"
                 st.rerun()
 
+    _forge_ui(kind, author)
+
     section("MY PUBLISHED / 我发布的")
     items = cm.load()
     if not items:
@@ -2432,6 +2517,36 @@ def page_create() -> None:
 # =====================================================================
 # 七、我
 # =====================================================================
+def _export_data_bytes() -> bytes:
+    """把 worlds、community/items.json 与 profile.json 打成 zip，供备份或迁移。"""
+    buf = io.BytesIO()
+    base = Path(wc.DATA_ROOT) / "data"
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel in ("profile.json", "community/items.json"):
+            fp = base / rel
+            if fp.exists() and fp.is_file():
+                zf.write(fp, rel)
+        worlds = base / "worlds"
+        if worlds.exists():
+            for fp in sorted(worlds.rglob("*")):
+                if fp.is_file() and "__pycache__" not in fp.parts:
+                    zf.write(fp, "worlds/" + fp.relative_to(worlds).as_posix())
+    return buf.getvalue()
+
+
+def _open_data_folder() -> None:
+    target = Path(wc.DATA_ROOT) / "data"
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        else:
+            import subprocess
+            subprocess.Popen(["xdg-open", str(target)])
+    except Exception as exc:  # noqa: BLE001 - 打不开文件夹不影响页面
+        st.warning("打不开存档文件夹：" + str(exc))
+
+
 def page_me() -> None:
     section("PROFILE / 我")
     p = profile()
@@ -2528,6 +2643,15 @@ def page_me() -> None:
                     str(len(e.recall(w["locations"][0]["id"]))) + ' 条记忆</span></div>')
     st.markdown('<div class="panelbox">' + "".join(rows) + '</div>', unsafe_allow_html=True)
     st.caption("存档位置：data/worlds/<世界>/；玩家档案：data/profile.json。删掉对应世界目录就是重开。")
+    _d1, _d2, _ = st.columns([1.3, 1.15, 2.6])
+    with _d1:
+        st.download_button("导出全部存档（.zip）", data=_export_data_bytes(),
+                           file_name="nightvoyage-backup.zip", mime="application/zip",
+                           use_container_width=True, key="me-export")
+    with _d2:
+        if st.button("打开存档文件夹", key="me-open-data", use_container_width=True):
+            _open_data_folder()
+    st.caption("导出的 zip 含 worlds、community/items.json 与 profile.json；可用于备份，或换一台电脑继续。")
 
 
 # =====================================================================
@@ -2620,7 +2744,7 @@ def chat_html(wid: str, loc_id: str) -> str:
         "html{scrollbar-width:thin;scrollbar-color:rgba(176,138,79,.45) transparent}\n"
         "::-webkit-scrollbar{width:7px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:rgba(176,138,79,.4);border-radius:4px}\n"
         ".wrap{padding:8px 6px 24px;display:flex;flex-direction:column;gap:15px}\n"
-        ".row{display:flex;gap:11px;align-items:flex-start;animation:msgIn .45s cubic-bezier(.2,.8,.2,1) both}\n"
+        ".row{display:flex;gap:11px;align-items:flex-start}\n"
         ".row.right{flex-direction:row-reverse}\n"
         ".av{width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;color:#FFF9EF;font-family:\"Noto Serif SC\",Georgia,serif;box-shadow:0 0 0 2px #FFFDF7,0 0 0 3px rgba(176,138,79,.32),0 4px 10px rgba(70,50,25,.12)}\n"
         ".mw{max-width:74%;min-width:0}\n"
@@ -2634,7 +2758,7 @@ def chat_html(wid: str, loc_id: str) -> str:
         ".dm .h{font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:8.5px;letter-spacing:.34em;color:#B08A4F;margin-bottom:6px;text-transform:uppercase;text-align:center}\n"
         ".dm .h::before,.dm .h::after{content:\"❦\";font-family:Georgia,serif;font-size:9px;letter-spacing:0;color:rgba(228,119,94,.68);margin:0 10px;vertical-align:1px}\n"
         ".dm .t{display:block}\n"
-        ".dice-wrap{display:flex;justify-content:center;padding:2px 0 4px;animation:msgIn .45s cubic-bezier(.2,.8,.2,1) both}\n"
+        ".dice-wrap{display:flex;justify-content:center;padding:2px 0 4px}\n"
         ".dice-card{display:flex;align-items:center;gap:14px;padding:9px 16px 10px;border:1px solid rgba(176,138,79,.38);border-radius:14px;background:linear-gradient(160deg,rgba(255,252,244,.96),rgba(247,236,215,.92));box-shadow:0 6px 16px rgba(90,68,35,.08),inset 0 1px 0 rgba(255,255,255,.8)}\n"
         ".dice-card.ok{border-color:rgba(90,150,120,.5)}\n"
         ".dice-card.fail{border-color:rgba(201,89,66,.5)}\n"
@@ -2648,12 +2772,16 @@ def chat_html(wid: str, loc_id: str) -> str:
         ".dice-card.fail .dice-badge{color:#B3452F}\n"
         ".sysline{display:flex;justify-content:center}\n"
         ".sysline span{padding:5px 14px;border-radius:999px;background:rgba(201,89,66,.1);border:1px solid rgba(201,89,66,.28);color:#9A4A37;font-family:\"Noto Serif SC\",serif;font-size:11.5px;letter-spacing:.03em}\n"
+        ".row.last,.dice-wrap.last,.dm.last,.sysline.last{animation:msgIn .45s cubic-bezier(.2,.8,.2,1) both}\n"
         "@keyframes msgIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}\n"
         "@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n"
     )
     return ('<!doctype html><html><head><meta charset="utf-8"><style>' + css +
             '</style></head><body><div class="wrap">' + body +
-            '</div><script>window.scrollTo(0,document.body.scrollHeight);</script></body></html>')
+            '</div><script>(function(){var w=document.querySelector(".wrap");if(!w)return;'
+            'var k=w.children;var last=k[k.length-1];if(!last)return;last.classList.add("last");'
+            'if(last.getBoundingClientRect().height>220){window.scrollTo(0,Math.max(0,last.offsetTop-14));}'
+            'else{window.scrollTo(0,document.documentElement.scrollHeight);}})();</script></body></html>')
 
 
 def _bubble(name: str, color: str, text: str, side: str, tag: str) -> str:
@@ -2935,10 +3063,174 @@ def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict, loc_id: str =
                             '</div></div>', unsafe_allow_html=True)
 
 
+def _scene_names(e: wc.WorldEngine, p: dict) -> dict:
+    names = {wc.ME: p.get("name") or "你"}
+    for c in e.npcs() + e.companions() + e.players():
+        names[c["id"]] = c["name"]
+    return names
+
+
+def _scene_timeline_html(e: wc.WorldEngine, p: dict, loc_id: str, limit: int = 14) -> str:
+    """当前地点最近的事件，新的在上。"""
+    evs = [ev for ev in e.world.events.all()
+           if str(ev.payload.get("loc") or "") in ("", loc_id)]
+    names = _scene_names(e, p)
+    acts = {"MOVE": "移动", "ATTACK": "攻击", "TALK": "交谈", "INTERACT": "行动"}
+    rows = []
+    for ev in reversed(evs[-limit:]):
+        who = names.get(ev.actor_id, ev.actor_id)
+        tgt = names.get(ev.target_id, ev.target_id or "")
+        act = acts.get(getattr(ev.action_type, "value", str(ev.action_type)), str(ev.action_type))
+        head = "<b>T" + str(ev.tick) + "</b><span>" + esc(act) + "</span><span>" + esc(who)
+        if tgt:
+            head += " → " + esc(tgt)
+        head += "</span>"
+        text = str(ev.payload.get("text") or "").strip().replace("\n", " ")
+        if len(text) > 90:
+            text = text[:90] + "…"
+        body = '<div class="tl-text">' + esc(text) + '</div>' if text else ""
+        rows.append('<div class="tl-item"><div class="tl-top">' + head + '</div>' + body + '</div>')
+    return "".join(rows)
+
+
+def _scene_memory_panel(e: wc.WorldEngine, w: dict, loc_id: str) -> None:
+    rows = e.recall(loc_id, limit=30)
+    loc_names = {x["id"]: x["name"] for x in w.get("locations", [])}
+    st.markdown('<div class="scene-panel-head"><div class="kicker">MEMORY TREE / 记忆树</div>'
+                '<div class="sub">共 ' + str(len(rows)) + ' 条 · 当前地点与下属空间</div></div>',
+                unsafe_allow_html=True)
+    if not rows:
+        st.markdown('<div class="empty">这里还没有记忆。对话、移动与判定会逐回合沉淀进来；'
+                    '随着地点与关系增多，记忆树会自己长出枝丫。</div>', unsafe_allow_html=True)
+        return
+    cards = []
+    for idx, r in enumerate(rows, start=1):
+        node = None
+        try:
+            node = e.world.memory.get(r["id"])
+        except KeyError:
+            node = None
+        tick = getattr(node, "tick", "?")
+        space = str(getattr(node, "space_id", "") or "")
+        loc_part = space.rsplit("/", 1)[-1] if space else ""
+        loc_name = loc_names.get(loc_part, "世界")
+        kind = str(getattr(node, "relation_kind", "") or "memory")
+        try:
+            score = float(r.get("score", 0) or 0)
+        except (TypeError, ValueError):
+            score = 0.0
+        try:
+            weight = float(r.get("weight", 0) or 0)
+        except (TypeError, ValueError):
+            weight = 0.0
+        pct = max(0, min(100, int(round(score * 100))))
+        weight_text = "%.0f" % weight if abs(weight - round(weight)) < 0.05 else "%.1f" % weight
+        cards.append(
+            '<div class="mem-card"><div class="mem-rank">' + str(idx).zfill(2) + '</div>'
+            '<div class="mem-body"><div class="mem-top"><b>' + "%.3f" % score + '</b>'
+            '<span class="mem-pill">关系权重 ' + weight_text + '</span>'
+            '<span class="mem-pill">T' + esc(str(tick)) + '</span>'
+            '<span class="mem-pill">' + esc(kind) + '</span>'
+            '<span class="mem-loc">' + esc(loc_name) + '</span></div>'
+            '<div class="mem-sum">' + esc(r.get("summary", "")) + '</div>'
+            '<div class="mem-bar"><i style="width:' + str(pct) + '%"></i></div>'
+            '</div></div>')
+    st.markdown("".join(cards), unsafe_allow_html=True)
+    st.caption("综合分 = 关系权重 45% + 时近 30% + 重要度 25%，再乘显著度并按因果深度折减。"
+               "久未被召回的记忆会变轻；关系越重，相关的事越容易被想起来。")
+
+
+def _scene_timeline_panel(e: wc.WorldEngine, p: dict, loc_id: str) -> None:
+    st.markdown('<div class="scene-panel-head"><div class="kicker">TIMELINE / 时线</div>'
+                '<div class="sub">当前地点 · 最近 14 条</div></div>', unsafe_allow_html=True)
+    html = _scene_timeline_html(e, p, loc_id)
+    if html:
+        st.markdown(html, unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="empty">还没有记录。你说的话、发生的事会按回合落在这里。</div>',
+                    unsafe_allow_html=True)
+    st.caption("每一次移动、交谈、攻击与判定都写进事件流水，带 before / after；回放不改历史。")
+
+
+def _scene_inventory_panel(e: wc.WorldEngine) -> None:
+    st.markdown('<div class="scene-panel-head"><div class="kicker">INVENTORY / 物品栏</div>'
+                '<div class="sub">跨地点保留</div></div>', unsafe_allow_html=True)
+    items = e.inventory()
+    if items:
+        rows = []
+        for it in items:
+            rows.append('<div class="inv-row"><b>' + esc(it["name"]) + '</b><span class="q">×' +
+                        str(it.get("qty", 1)) + '</span></div>')
+        st.markdown("".join(rows), unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="empty">还空着。捡到东西会记在这。</div>', unsafe_allow_html=True)
+    with st.form("pick-main", clear_on_submit=True):
+        c1, c2 = st.columns([4, 1])
+        with c1:
+            nm = st.text_input("物品", placeholder="比如：半封信", label_visibility="collapsed",
+                               key="inv-nm-main")
+        with c2:
+            added = st.form_submit_button("收进背包", use_container_width=True)
+    if added and nm.strip():
+        e.add_item(nm.strip())
+        st.rerun()
+
+
+def _scene_module_panel(wid: str, w: dict, mod_id: str) -> None:
+    mods = [m for m in wc.MODULES if m.get("world") == wid]
+    active = next((m for m in mods if m.get("id") == mod_id), None)
+    st.markdown('<div class="scene-panel-head"><div class="kicker">MODULES / 模组</div><div class="sub">'
+                + ("当前已启用" if active else ("本世界 " + str(len(mods)) + " 个可用" if mods else "尚未写模组"))
+                + '</div></div>', unsafe_allow_html=True)
+    if active:
+        scenes = list(active.get("scenes") or [])
+        hooks = list(active.get("hooks") or [])
+        meta = " · ".join(x for x in [active.get("level", ""), active.get("players", ""),
+                                      active.get("length", "")] if x)
+        acts = "".join('<div class="act-row"><b>第 ' + str(i) + ' 幕</b><span>' + esc(s) +
+                       '</span></div>' for i, s in enumerate(scenes, start=1))
+        hook_html = ('<div class="mod-sub">HOOKS / 钩子</div><ul class="hook-list">' +
+                     "".join('<li>' + esc(h) + '</li>' for h in hooks) + '</ul>') if hooks else ""
+        reward = ('<div class="reward-line"><b>报酬：</b>' + esc(active.get("reward", "")) + '</div>') \
+            if active.get("reward") else ""
+        st.markdown('<div class="mod-panel"><div class="kicker">ACTIVE MODULE / 当前模组</div>'
+                    '<h3>《' + esc(active.get("title", "")) + '》</h3>'
+                    '<div class="mod-meta">' + esc(meta) + '</div>'
+                    '<div class="mod-pitch">' + esc(active.get("pitch", "")) + '</div>' +
+                    acts + hook_html + reward + '</div>', unsafe_allow_html=True)
+        st.caption("模组只把三幕、钩子与报酬交给叙事参考，不替玩家做决定；你可以随时放下它。")
+        if st.button("放下这个模组", key="sc-mod-drop-" + str(active.get("id")), use_container_width=True):
+            SS.module = ""
+            st.rerun()
+        if len(mods) > 1:
+            st.markdown('<div class="mod-sub">换一个模组</div>', unsafe_allow_html=True)
+    elif not mods:
+        st.markdown('<div class="empty">这个世界的模组栏还空着。模组是一段搭好骨架的戏：'
+                    '动机、三幕、钩子与报酬；写好后就能在这里开局。</div>', unsafe_allow_html=True)
+        if st.button("去模组页写一个 →", key="sc-mod-new", use_container_width=True):
+            go("mods", w=wid)
+        return
+    else:
+        st.markdown('<div class="sub" style="margin-bottom:8px">挑一个模组开局；进了模组之后，'
+                    '旁白会顺着三幕推，但不会替你决定。</div>', unsafe_allow_html=True)
+    for m in mods:
+        if active and m.get("id") == active.get("id"):
+            continue
+        meta = " · ".join(x for x in [m.get("level", ""), m.get("players", ""),
+                                      m.get("length", "")] if x)
+        st.markdown('<div class="mcard"><div class="mcard-top"><b>' + esc(m.get("title", "")) +
+                    '</b><span>' + esc(meta) + '</span></div><div class="mcard-sum">' +
+                    esc(m.get("pitch", "")) + '</div></div>', unsafe_allow_html=True)
+        if st.button("以这个模组开局", key="sc-mod-start-" + str(m.get("id")), use_container_width=True):
+            SS.module = str(m.get("id"))
+            st.rerun()
+
+
 def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                          sheet: dict, mod_id: str) -> None:
     with st.popover("详情", use_container_width=True):
-        tabs = st.tabs(["角色", "物品", "记忆", "时线", "插件", "重开"])
+        st.caption("角色与入场检查、插件开关、重开都在这里；记忆、时线、物品与模组在右侧主栏。")
+        tabs = st.tabs(["角色", "插件", "重开"])
         with tabs[0]:
             st.markdown('<div class="kicker">SHEET</div>', unsafe_allow_html=True)
             for k, v in sheet.items():
@@ -2976,64 +3268,7 @@ def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                     st.rerun()
                 st.caption("离队的人不会在群聊里发言。")
         with tabs[1]:
-            items = e.inventory()
-            if items:
-                st.markdown("".join('<div class="item"><span>' + esc(it["name"]) +
-                                    '</span><span class="q">×' + str(it.get("qty", 1)) + '</span></div>'
-                                    for it in items), unsafe_allow_html=True)
-            else:
-                st.markdown('<div class="empty">还空着。捡到东西会记在这。</div>', unsafe_allow_html=True)
-            with st.form("pick-det", clear_on_submit=True):
-                nm = st.text_input("物品", placeholder="比如：半封信", key="inv-nm")
-                if st.form_submit_button("收进背包", use_container_width=True) and nm.strip():
-                    e.add_item(nm.strip())
-                    st.rerun()
-        with tabs[2]:
-            rows = e.recall(loc_id, limit=6)
-            if rows:
-                st.markdown("".join('<div class="mem"><b>' + str(r["score"]) + '</b> · ' +
-                                    esc(r["summary"]) + '</div>' for r in rows), unsafe_allow_html=True)
-            else:
-                st.markdown('<div class="empty">这里还没有记忆。对话与动作会逐回合沉淀进来。</div>', unsafe_allow_html=True)
-        with tabs[3]:
-            evs = [ev for ev in e.world.events.all()
-                   if str(ev.payload.get("loc") or "") in ("", loc_id)]
-            names = {wc.ME: p.get("name") or "你"}
-            for c in e.npcs() + e.companions() + e.players():
-                names[c["id"]] = c["name"]
-            acts = {"MOVE": "移动", "ATTACK": "攻击", "TALK": "交谈", "INTERACT": "行动"}
-            rows_html = []
-            for ev in reversed(evs[-8:]):
-                who = names.get(ev.actor_id, ev.actor_id)
-                tgt = names.get(ev.target_id, ev.target_id or "")
-                act = acts.get(getattr(ev.action_type, "value", str(ev.action_type)),
-                               str(ev.action_type))
-                line = "<b>T" + str(ev.tick) + "</b> · " + esc(act) + " · " + esc(who)
-                if tgt:
-                    line += " → " + esc(tgt)
-                text = str(ev.payload.get("text") or "").strip().replace("\n", " ")
-                if text:
-                    if len(text) > 60:
-                        text = text[:60] + "…"
-                    line += '<br><span style="color:var(--dim)">' + esc(text) + '</span>'
-                rows_html.append('<div class="mem">' + line + '</div>')
-            if rows_html:
-                st.markdown("".join(rows_html), unsafe_allow_html=True)
-            else:
-                st.markdown('<div class="empty">还没有记录。你说的话、发生的事会按回合落在这里。</div>',
-                            unsafe_allow_html=True)
-            mod = next((m for m in wc.MODULES if m["id"] == mod_id), None)
-            if mod and mod["world"] == wid:
-                st.markdown('<div class="kicker" style="margin-top:12px">MODULE / 当前模组</div>'
-                            '<div style="font-family:Georgia,serif;font-size:1rem;color:var(--ink);margin-top:4px">' +
-                            esc(mod["title"]) + '</div>', unsafe_allow_html=True)
-                st.caption(mod["level"] + " · " + mod["length"])
-                st.markdown('<div class="sub" style="font-size:.78rem">' + esc(mod["pitch"]) + '</div>',
-                            unsafe_allow_html=True)
-                if st.button("放下这个模组", key="mod-drop-" + mod["id"], use_container_width=True):
-                    SS.module = ""
-                    st.rerun()
-        with tabs[4]:
+            st.markdown('<div class="kicker">PLUGINS / 本世界插件</div>', unsafe_allow_html=True)
             pls = e.plugins()
             for pl in pls:
                 on = st.toggle(pl["name"], value=pl["enabled"], key="sc-pl-" + pl["id"])
@@ -3046,7 +3281,7 @@ def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                 if st.form_submit_button("记下这条设定") and txt.strip():
                     e.remember("设定：" + txt.strip(), loc_id, wc.ME, "", importance=0.75)
                     st.success("已记下，后续叙事会用到。")
-        with tabs[5]:
+        with tabs[2]:
             st.markdown('<div style="font-size:.84rem;line-height:1.75;color:var(--dim)">'
                         '这会把本世界的对话、事件、记忆、物品与角色面板全部清空，只保留世界书本身。'
                         '清空前会自动备份。</div>', unsafe_allow_html=True)
@@ -3085,6 +3320,8 @@ def page_scene() -> None:
     if pending and SS.get("review_ack") != sig:
         SS.review_ack = sig
         review_dialog(pending)
+    conn = _connector()
+    online = conn is not None
     scene_banner(wid, loc_id)
     tools = st.columns([0.9, 0.9, 4.6], gap="small")
     with tools[0]:
@@ -3094,34 +3331,48 @@ def page_scene() -> None:
     with tools[2]:
         _pv = next((x["name"] for x in wc.POVS if x["id"] == wc.pov_of(w)), "跑团视角")
         _pl = len(e.players())
-        st.markdown('<div class="sub" style="text-align:right;font-size:.76rem;padding-top:8px">'
-                    '叙事视角 · ' + esc(_pv) + (('　·　真人玩家 ' + str(_pl)) if _pl else '') + '</div>',
+        _chip = ('<span class="modechip on">在线 · 模型叙事</span>' if online else
+                 '<span class="modechip">离线 · 本地规则</span>')
+        st.markdown('<div class="sub" style="text-align:right;font-size:.76rem;padding-top:6px">' +
+                    _chip + '叙事视角 · ' + esc(_pv) + (('　·　真人玩家 ' + str(_pl)) if _pl else '') + '</div>',
                     unsafe_allow_html=True)
     left, mid = st.columns([0.66, 3.2], gap="medium")
     with left:
         scene_roster(e, p, sheet, w, loc_id)
     with mid:
-        st.markdown('<div class="kicker" style="margin-bottom:6px">DIALOGUE / 现场</div>', unsafe_allow_html=True)
-        components.html(chat_html(wid, loc_id), height=270, scrolling=True)
-        qs = quick_actions(wid, loc_id)
-        if qs:
-            qcols = st.columns(len(qs))
-            for i, q in enumerate(qs):
-                with qcols[i]:
-                    if st.button(q, key="q-" + wid + "-" + loc_id + "-" + str(i), use_container_width=True):
-                        e.turn(q, loc_id, connector=_connector(), module_id=mod_id)
-                        st.rerun()
-        with st.form("act", clear_on_submit=True):
-            c1, c2 = st.columns([5.2, 1.0])
-            with c1:
-                typed = st.text_input("行动", placeholder="你要做什么？说，或者做。",
-                                      label_visibility="collapsed", key="act-text")
-            with c2:
-                sent = st.form_submit_button("执行 →", use_container_width=True)
-        if sent and typed.strip():
-            e.turn(typed.strip(), loc_id, connector=_connector(), module_id=mod_id)
-            st.rerun()
-
+        tabs = st.tabs(["现场", "记忆", "时线", "物品", "模组"])
+        with tabs[0]:
+            st.markdown('<div class="kicker" style="margin-bottom:6px">DIALOGUE / 现场</div>', unsafe_allow_html=True)
+            components.html(chat_html(wid, loc_id), height=540, scrolling=True)
+            qs = quick_actions(wid, loc_id)
+            if qs:
+                qcols = st.columns(len(qs))
+                for i, q in enumerate(qs):
+                    with qcols[i]:
+                        if st.button(q, key="q-" + wid + "-" + loc_id + "-" + str(i), use_container_width=True):
+                            with st.spinner("正在落笔……"):
+                                e.turn(q, loc_id, connector=conn, module_id=mod_id)
+                            st.rerun()
+            with st.form("act", clear_on_submit=True):
+                c1, c2 = st.columns([5.2, 1.0])
+                with c1:
+                    typed = st.text_input("行动", placeholder="你要做什么？说，或者做。",
+                                          label_visibility="collapsed", key="act-text")
+                with c2:
+                    sent = st.form_submit_button("执行 →", use_container_width=True)
+            if sent and typed.strip():
+                with st.spinner("正在落笔……"):
+                    e.turn(typed.strip(), loc_id, connector=conn, module_id=mod_id)
+                st.rerun()
+            st.caption("Enter 提交；离线时由本地规则掷骰与写旁白，在线时把世界书、检索到的记忆与最近对话交给模型。")
+        with tabs[1]:
+            _scene_memory_panel(e, w, loc_id)
+        with tabs[2]:
+            _scene_timeline_panel(e, p, loc_id)
+        with tabs[3]:
+            _scene_inventory_panel(e)
+        with tabs[4]:
+            _scene_module_panel(wid, w, mod_id)
 
 def _connector():
     key = SS.get("api_key", "").strip()
@@ -3159,6 +3410,34 @@ def _tutorial_fill_example() -> None:
     SS["kind"] = "worldbook"
 
 
+def _tutorial_quick_start() -> None:
+    """用示例世界直接发布并进场，给第一次打开的人一条最短路径。"""
+    g = guide.EXAMPLE_WORLD
+    draft = wa.prepare_draft({
+        "name": g["name"],
+        "background": g["background"],
+        "rules": g["rules"],
+        "locations": g["locations"],
+        "legends": g["legends"],
+        "map": {"mode": "text", "text": g["map_text"]},
+    })
+    review = wa.audit_worldbook(draft, ruleset_name="", connector=None)
+    final = wa.normalize_fields(review.get("fields") or draft, fallback=draft)
+    author = profile()["name"]
+    payload = wa.build_worldbook_payload(final, rules_mode="custom", ruleset_id="",
+                                         author=author, review=review)
+    item = cm.publish("worldbook", final["name"] or "雾港纪事", author, payload)
+    wid = str((item.get("data") or {}).get("id") or item.get("id") or "")
+    meta = wc.WORLD_INDEX.get(wid) or {}
+    locs = list(meta.get("locations") or [])
+    loc_id = str(locs[0]["id"]) if locs else "start"
+    SS.w = wid
+    SS.l = loc_id
+    SS.module = ""
+    SS.kind = "worldbook"
+    go("scene", w=wid, l=loc_id)
+
+
 def page_tutorial() -> None:
     total = len(guide.TUTORIAL_STEPS)
     done = sum(1 for i in range(1, total + 1) if SS.get("tut-done-%d" % i))
@@ -3171,6 +3450,13 @@ def page_tutorial() -> None:
         '以及一张提示图；做完一步就勾一下，进度会留在这次会话里。也可以先跳到「说明书」查细节。</p>'
         '</div><div class="gi" style="background-image:url(' + guide.GUIDE_IMG + 'scene.jpg)"></div></div>',
         unsafe_allow_html=True)
+    if not wc.WORLDS:
+        q1, q2 = st.columns([1.45, 3.1])
+        with q1:
+            if st.button("用示例世界直接开第一局 →", key="tut-quick-start", type="primary", use_container_width=True):
+                _tutorial_quick_start()
+        with q2:
+            st.markdown('<div class="sub" style="padding-top:9px">示例世界《雾港纪事》会自动发布，并直接带你走进旧码头；之后仍可修改或删除。</div>', unsafe_allow_html=True)
     st.progress(done / total, text="教程进度 %d / %d" % (done, total))
     if done == total:
         st.success("七步都走完了。你已经能独立开一局；接下来写什么世界，由你来定。")

@@ -1342,9 +1342,302 @@ def _turn_no(engine: WorldEngine) -> int:
         return engine.world.tick
 
 
+# ── 离线旁白·回声 ────────────────────────────────────────────────
+# 没有 API Key 时，旁白也得让玩家听出「它在回应我」：先从行动里认出
+# 地点 / 人物 / 物件，再把它们自然嵌进后果句与 NPC 台词，而不是复述原话。
+
+_PLACE_TAILS = (
+    "码头", "港口", "渡口", "广场", "市场", "集市", "车站", "驿站", "酒馆", "客栈",
+    "教堂", "神殿", "神庙", "书库", "仓库", "牢房", "城堡", "花园", "营地", "矿洞",
+    "洞穴", "大厅", "地窖", "灯塔", "城门", "城墙", "长街", "小巷", "大道",
+    "馆", "店", "楼", "塔", "厅", "港", "城", "镇", "村", "街", "巷", "路", "桥",
+    "门", "殿", "院", "园", "山", "河", "湖", "海", "岛", "林", "谷", "峰", "场",
+    "房", "屋", "室", "仓", "库", "窖", "站", "堡", "寨", "营", "洞", "庙", "寺",
+    "坛", "台", "坊", "铺", "吧", "亭", "渡", "关", "隘", "滩", "湾", "洲", "屿",
+    "坡", "岭", "崖", "坑", "井", "泉", "池", "塘", "田", "庄", "屯", "埠", "墟",
+    "栈",
+)
+_PERSON_TAILS = (
+    "老板", "掌柜", "先生", "大人", "夫人", "小姐", "姑娘", "公子", "将军", "队长",
+    "守卫", "卫兵", "士兵", "伙计", "店主", "船夫", "水手", "医生", "牧师", "神父",
+    "老师", "师傅", "头儿", "家伙", "老者", "长者", "孩子", "少年", "少女", "女人",
+    "男人", "妇人", "汉子", "老人", "骑士", "法师", "祭司", "修女", "商人", "铁匠",
+    "木匠", "渔夫", "猎人", "哨兵", "首领", "村长", "镇长", "城主", "国王", "女王",
+    "王子", "公主", "盗贼", "乞丐", "酒保", "跑堂", "徒弟", "学徒", "侍女", "仆人",
+    "管家", "车夫", "马夫", "信使", "书记官", "雇佣兵", "佣兵", "看守",
+    "人", "客", "商", "贩", "汉", "嫂", "叔", "伯", "哥", "姐", "爷", "兵", "卫",
+)
+_ECHO_SURNAMES = (
+    "张王李赵刘陈杨黄周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘"
+    "于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江"
+    "尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤"
+)
+_ECHO_GIVEN = "强刚伟明军华勇杰磊涛超阳鹏飞斌宇浩凯健峰亮成武小龙虎凤英兰梅红霞玲燕丽芳平"
+_ECHO_STOP = {
+    "今天", "明天", "昨天", "今晚", "昨晚", "现在", "刚才", "以前", "以后", "此刻",
+    "早上", "晚上", "中午", "下午", "上午", "凌晨", "半夜", "时间", "天气", "太阳",
+    "月亮", "东西", "事情", "地方", "这里", "那里", "哪里", "哪儿", "这边", "那边",
+    "一切", "大家", "自己", "什么", "怎么", "为什么", "可以", "能不能", "是不是",
+    "有没有", "你好", "您好", "谢谢", "再见", "一会儿", "一下", "一点", "有点",
+    "已经", "还是", "就是", "只是", "不过", "然后", "接着", "于是", "并且", "而且",
+    "但是", "因为", "所以", "如果", "虽然", "可是", "为了", "关于", "对于", "打算",
+    "准备", "想要", "试着", "开始", "继续", "正在", "突然", "立刻", "马上", "赶紧",
+    "连忙", "悄悄", "小心", "仔细", "认真", "直接", "慢慢", "猛地", "强行", "用力",
+    "轻轻", "低声", "大声", "回头", "四周", "周围", "附近", "远处", "身边", "面前",
+    "眼前", "手里", "脚下", "地上", "桌上", "心里", "口中", "个人", "别人", "人家",
+    "有人", "没人", "本人", "人人", "里头", "外面", "里面", "上面", "下面", "前面",
+    "后面", "旁边", "中间", "最后", "第一", "第二", "第三", "老远", "老实", "老是",
+    "小时", "小声", "小命", "大声", "回事", "上头", "下头",
+}
+_ECHO_EDGE = set(
+    "我你他她它咱您这那哪谁什么怎吗呢吧啊呀哦嗯嘛了的着过地得来去在把将跟和给对向朝往"
+    "从到与及或而但却就又也还都很太更最不没别莫勿请帮让被叫使令要会能可应该"
+    "送见道瞧望敲拍踢站坐蹲抬举放抓握翻搜查找问说看听拿取摸碰推拉走跑进出回想要带追打"
+    "砍杀买付雇喊调检查观察研究辨认回忆破解潜行端详拔捡扔丢摘挑扛搬是的有压按放搁摆盖塞递揣藏抱背掏"
+)
+_ECHO_MEASURE = set("封张条只个件本间座盏块根支份位名群队扇道把")
+_ECHO_MEASURE_TAIL = _ECHO_MEASURE - {"张"}
+_ECHO_BAD = set("吗呢吧啊呀哦嗯嘛哪谁怎几的了吗着了过不没很太真最更么")
+_ECHO_SPLIT = re.compile(
+    r"(?:然后|接着|于是|并且|而且|但是|不过|因为|所以|如果|还是|还有|同时|顺便|另外|"
+    r"想要|打算|准备|试着|开始|继续|正在|决定|"
+    r"有没有|能不能|可不可以|是不是|多少|强行|昨晚|今晚|昨天|今天|明天|早上|晚上|夜里|半夜|刚才|现在|告诉|打听|打开|推开|走进|看见|看到|见过|发现|知道|"
+    r"听见|听到|听说|认得|认识|记得|想起|觉得|以为|"
+    r"[去往朝向到在从离回找问说看听拿取搜查摸碰走进出把将跟和给对帮让被用想要请带追打"
+    r"砍杀买卖付雇喊叫上下过来的这那值])"
+)
+
+_ECHO_LEAD = {
+    "place": ("你往{a}去", "你朝{a}过去", "你动身去{a}"),
+    "person": ("你找上{a}", "你转向{a}", "你叫住{a}"),
+    "thing": ("你俯身去看{a}", "你伸手去碰{a}", "你打量起{a}"),
+}
+_ECHO_INTENT_LEAD = {
+    ("ask", "place"): ("你在{a}找人搭话", "你在{a}拦住人问", "你进了{a}，朝人堆里问"),
+    ("ask", "person"): ("你向{a}开口", "你找上{a}问话", "你叫住{a}"),
+    ("ask", "thing"): ("你指着{a}问", "你向人问起{a}", "你拿起{a}看了看"),
+    ("fight", "person"): ("你朝{a}逼近", "你挡在{a}面前", "你冲{a}去了"),
+    ("fight", "place"): ("你冲进{a}", "你堵在{a}门口", "你朝{a}逼近"),
+    ("fight", "thing"): ("你抄起{a}", "你抓起{a}", "你朝{a}挥了一下"),
+    ("take", "person"): ("你找上{a}", "你转向{a}", "你叫住{a}"),
+    ("take", "thing"): ("你伸手去拿{a}", "你捡起{a}", "你凑近去看{a}"),
+    ("pay", "place"): ("你进了{a}，打听价钱", "你在{a}站定，问价", "你往{a}去，攥紧了钱"),
+    ("pay", "person"): ("你找上{a}谈价", "你向{a}问价", "你朝{a}递过钱"),
+    ("pay", "thing"): ("你问起{a}的价钱", "你拿起{a}看价", "你指着{a}问价"),
+    ("move", "person"): ("你去找{a}", "你转向{a}", "你走到{a}面前"),
+    ("move", "thing"): ("你走向{a}", "你朝{a}过去", "你停在{a}前"),
+}
+_ECHO_TAILS = {
+    ("place", "person"): ("，一路打听{b}", "，顺路去找{b}", "，也向人问起{b}"),
+    ("place", "place"): ("，再往{b}走", "，顺路去{b}", "，也看着{b}的方向"),
+    ("person", "place"): ("，问起{b}的事", "，让他带路去{b}", "，说起{b}"),
+    ("person", "person"): ("，顺带问起{b}", "，也提起{b}", "，又去找{b}"),
+    ("thing", "person"): ("，又去找{b}", "，拿着去问{b}", "，也问起{b}"),
+    ("thing", "place"): ("，再往{b}走", "，顺路去{b}", "，也看着{b}的方向"),
+    ("thing", "thing"): ("，也留意着{b}", "，顺手看一眼{b}", "，又提起{b}"),
+}
+
+_NPC_ECHO_LINES = {
+    "person": (
+        "{t}？他今天没露面，你找他做什么？",
+        "{t}的事，我劝你先想清楚再掺和。",
+        "你问{t}？我劝你少打听。",
+    ),
+    "place": (
+        "{t}那边最近不太平，你去的时候留个心眼。",
+        "{t}啊……天黑之后最好别一个人去。",
+        "你要去{t}？把灯带上，路不好走。",
+    ),
+    "thing": (
+        "{t}？那东西不像看上去那么简单。",
+        "你提起{t}，是已经有线索了？",
+        "{t}的事，我知道的不比你多。",
+    ),
+}
+
+
+def _place_like(term: str) -> bool:
+    return len(term) >= 2 and any(term.endswith(t) for t in _PLACE_TAILS)
+
+
+def _person_like(term: str) -> bool:
+    if len(term) < 2 or term in _ECHO_STOP:
+        return False
+    if any(term.endswith(t) for t in _PERSON_TAILS):
+        return True
+    if term[0] == "阿" and 2 <= len(term) <= 3:
+        return True
+    if term[0] in ("老", "小") and 2 <= len(term) <= 3 and term[1] in _ECHO_SURNAMES + _ECHO_GIVEN:
+        return True
+    if term[0] == "大" and 2 <= len(term) <= 3 and term[-1] in "汉叔伯哥姐爷娘":
+        return True
+    return False
+
+
+def _known_echo_terms(engine: WorldEngine) -> list[tuple[str, str]]:
+    """世界里已知的地点 / 人物名（供回声优先匹配）。"""
+    known: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(term: str, kind: str) -> None:
+        term = term.strip()
+        if len(term) >= 2 and (term, kind) not in seen:
+            seen.add((term, kind))
+            known.append((term, kind))
+
+    for loc in engine.meta.get("locations") or []:
+        if loc.get("placeholder"):
+            continue
+        name = str(loc.get("name") or "").strip()
+        add(name, "place")
+        if len(name) >= 3:
+            tail = name[-2:]
+            if _place_like(tail):
+                add(tail, "place")
+    for card in list(engine.npcs()) + list(engine.party()):
+        name = str(card.get("name") or "").strip()
+        add(name, "person")
+        short = re.split(r"[·・•]", name)[0].strip()
+        if short != name:
+            add(short, "person")
+    return known
+
+
+def _clean_echo_fragment(frag: str) -> str:
+    s = frag.strip()
+    for _ in range(6):
+        before = s
+        while s and s[0] in _ECHO_EDGE:
+            s = s[1:]
+        while s and s[-1] in _ECHO_EDGE:
+            s = s[:-1]
+        while len(s) > 1 and s[0] in _ECHO_MEASURE:
+            s = s[1:]
+        while len(s) > 1 and s[-1] in _ECHO_MEASURE_TAIL:
+            s = s[:-1]
+        while len(s) > 1 and s[-1] in "里上下中边内旁间":
+            s = s[:-1]
+        if s == before:
+            break
+    return s
+
+
+def _echo_terms(engine: WorldEngine, user_text: str) -> list[tuple[str, str]]:
+    """从玩家行动里认出地点 / 人物 / 物件（按出现顺序最多两个）。"""
+    text = str(user_text or "").strip()
+    if not text:
+        return []
+    hits: list[tuple[int, int, str, str]] = []
+    for surface, kind in _known_echo_terms(engine):
+        start = text.find(surface)
+        while start != -1:
+            hits.append((start, start + len(surface), surface, kind))
+            start = text.find(surface, start + 1)
+    known_spans: list[tuple[int, int, str, str]] = []
+    for start, end, surface, kind in sorted(hits, key=lambda h: (h[0], -(h[1] - h[0]))):
+        if any(not (end <= s or start >= e) for s, e, _, _ in known_spans):
+            continue
+        known_spans.append((start, end, surface, kind))
+    known_terms = {surface for _, _, surface, _ in known_spans}
+
+    residual: list[tuple[int, str]] = []
+    for run in re.finditer(r"[\u4e00-\u9fff]+", text):
+        body = run.group(0)
+        base = run.start()
+        cursor = 0
+        for frag in _ECHO_SPLIT.split(body):
+            if not frag:
+                continue
+            pos = body.find(frag, cursor)
+            if pos >= 0:
+                cursor = pos + len(frag)
+            term = _clean_echo_fragment(frag)
+            if not (2 <= len(term) <= 6):
+                continue
+            if term in _ECHO_STOP or any(ch in _ECHO_BAD for ch in term):
+                continue
+            if term in known_terms or any(term in k or k in term for k in known_terms):
+                continue
+            residual.append((base + max(pos, 0), term))
+
+    candidates: list[tuple[int, str, str]] = [(s, term, kind) for s, _, term, kind in known_spans]
+    for pos, term in residual:
+        if any(term == t for _, t, _ in candidates):
+            continue
+        if _place_like(term):
+            kind = "place"
+        elif _person_like(term):
+            kind = "person"
+        else:
+            kind = "thing"
+        candidates.append((pos, term, kind))
+    candidates.sort(key=lambda c: c[0])
+
+    out: list[tuple[str, str]] = []
+    for _, term, kind in candidates:
+        if any(term in t or t in term for t, _ in out):
+            continue
+        out.append((term, kind))
+        if len(out) >= 2:
+            break
+    return out
+
+
+def _echo_phrase(terms: list[tuple[str, str]], n: int, intent: str = "other") -> str:
+    """把认出来的词嵌进一句自然的话里（不加引号、不报菜名）。"""
+    if not terms:
+        return ""
+    a, ak = terms[0]
+    b, bk = terms[1] if len(terms) > 1 else ("", "")
+    leads = _ECHO_INTENT_LEAD.get((intent, ak)) or _ECHO_LEAD.get(ak, _ECHO_LEAD["thing"])
+    line = leads[n % len(leads)].format(a=a)
+    if b:
+        tails = _ECHO_TAILS.get((ak, bk)) or _ECHO_TAILS.get(("thing", bk), _ECHO_TAILS[("thing", "thing")])
+        line += tails[n % len(tails)].format(b=b)
+    return line + "。"
+
+
+def _npc_fallback_lines(npc: dict, terms: list[tuple[str, str]]) -> list[str]:
+    """自建世界没写 NPC 口吻时的台词：带上玩家提到的词，轮换三句。"""
+    raw = str(npc.get("name") or "当地人").strip() or "当地人"
+    name = re.split(r"[·・•]", raw)[0].strip() or raw
+    role = str(npc.get("role") or "").strip()
+    if terms:
+        term, kind = next((t for t in terms if t[1] == "person"), terms[0])
+        bodies = [b.format(t=term) for b in _NPC_ECHO_LINES.get(kind, _NPC_ECHO_LINES["thing"])]
+    else:
+        lead = f"我是{role}。" if role and len(role) <= 10 else ""
+        bodies = [
+            lead + "你来了。先说说想做什么。",
+            lead + "我在听，别急着下结论。",
+            lead + "这儿没外人，有话直说。",
+        ]
+    return [f"{name}：{b}" for b in bodies]
+
+
+def _fit_offline(lines: list[str], limit: int = 240) -> str:
+    """离线旁白长度上限：先丢末尾（同行 / NPC），再截首行，保留换行。"""
+    lines = [str(x).strip() for x in lines if x and str(x).strip()]
+    if not lines:
+        return ""
+    while len(lines) > 2 and len("\n".join(lines)) > limit:
+        lines.pop()
+    for i in range(len(lines) - 1):
+        over = len("\n".join(lines)) - limit
+        if over <= 0:
+            break
+        keep = max(12, len(lines[i]) - over - 1)
+        if keep < len(lines[i]):
+            lines[i] = lines[i][:keep].rstrip("，、,;；。:： ") + "…"
+    text = "\n".join(lines)
+    if len(text) > limit:
+        text = text[:limit - 1].rstrip("，、,;；。:： ") + "…"
+    return text
+
+
 def offline_narrate(engine: WorldEngine, user_text: str, loc_id: str,
                     check: dict | None = None) -> str:
-    """没有 API Key 时的驻场 DM：氛围一句、NPC 一句、后果一句，按回合轮换。"""
+    """没有 API Key 时的驻场 DM：氛围一句、回声+后果一段、NPC 一句，按回合轮换。"""
     wid = engine.meta["id"]
     n = _turn_no(engine)
     amb = LOC_AMBIENT.get(wid, {}).get(loc_id)
@@ -1352,25 +1645,17 @@ def offline_narrate(engine: WorldEngine, user_text: str, loc_id: str,
         amb = [SCENE_OPENERS.get(wid) or _scene_seed(engine, loc_id)]
     lines = [engine.adapt_narration(amb[n % len(amb)])]
 
-    npcs = engine.npcs()
-    if npcs:
-        npc = npcs[n % len(npcs)]
-        pool = OFFLINE_NPC_LINES.get(npc["id"]) or [npc["name"] + "：……"]
-        lines.append(pool[(n // 2) % len(pool)])
-
-    comps = engine.party()
-    if comps and n % 2 == 1:
-        c = comps[(n // 2) % len(comps)]
-        pool_c = c.get("lines") or [c["name"] + "：……"]
-        lines.append(pool_c[n % len(pool_c)])
+    terms = _echo_terms(engine, user_text)
+    intent = _intent(user_text)
 
     if check:
         if check.get("ok"):
             if check.get("nat20"):
-                line = "骰子落在 20 点上，事情比你想的还要顺。"
+                pool = ["骰子落在 20 点上，事情比你想的还要顺。", "骰子翻到 20，这一手顺得不像话。"]
+                outcome = pool[n % len(pool)]
             else:
                 pool = ["骰子落定，这一手接住了。", "你的动作没有落空。", "事情办成了。"]
-                line = pool[n % len(pool)]
+                outcome = pool[n % len(pool)]
         else:
             if check.get("stat") == "体质":
                 pool = ["动作慢了半拍，你没能完全挡住。", "你稳住了身形，却还是吃了亏。"]
@@ -1378,11 +1663,34 @@ def offline_narrate(engine: WorldEngine, user_text: str, loc_id: str,
                 pool = ["那一刻，你看见的画面多出了一层影子。", "你分不清哪一层才是真的。"]
             else:
                 pool = ["对方没有顺着你的话往下接，气氛凉了下来。", "你的面子折了一点，事情却更清楚了。"]
-            line = pool[n % len(pool)]
+            outcome = pool[n % len(pool)]
             if check.get("nat1"):
-                line += "你把柄落在了别人眼里。"
-        lines.append(engine.adapt_narration(line))
+                outcome += "你把柄落在了别人眼里。"
     else:
-        pool = REACTIONS.get(_intent(user_text), REACTIONS["other"])
-        lines.append(engine.adapt_narration(pool[n % len(pool)]))
-    return "\n".join(lines)
+        pool = REACTIONS.get(intent, REACTIONS["other"])
+        outcome = pool[n % len(pool)]
+
+    echo = _echo_phrase(terms, n, intent)
+    lines.append(engine.adapt_narration(echo + outcome))
+
+    npcs = engine.npcs()
+    if npcs:
+        npc = npcs[n % len(npcs)]
+        written = OFFLINE_NPC_LINES.get(npc["id"])
+        if written:
+            lines.append(written[(n // 2) % len(written)])
+        else:
+            fallback = _npc_fallback_lines(npc, terms)
+            lines.append(fallback[n % len(fallback)])
+
+    comps = engine.party()
+    if comps and n % 2 == 1:
+        c = comps[(n // 2) % len(comps)]
+        written_c = c.get("lines")
+        if written_c:
+            lines.append(written_c[n % len(written_c)])
+        else:
+            fallback_c = _npc_fallback_lines(c, terms)
+            lines.append(fallback_c[n % len(fallback_c)])
+
+    return _fit_offline(lines)

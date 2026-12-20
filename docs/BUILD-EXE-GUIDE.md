@@ -27,7 +27,7 @@
 Compress-Archive -Path 'dist\夜航世界书' -DestinationPath 'dist\夜航世界书-Windows.zip' -Force
 ```
 
-产物：`dist/夜航世界书/夜航世界书.exe`，必须连 `_internal/` 一起分发。当前维护者用 1.0.4 源码构建的单文件是 31,554,320 字节，整目录约 4,734 个文件 / 276,389,016 字节（约 263.6 MB）；打成 `NightVoyage-Worldbook-Windows-1.0.4.zip` 为 124,584,648 字节（约 118.8 MB；不同依赖版本会浮动）。
+产物：`dist/夜航世界书/夜航世界书.exe`，必须连 `_internal/` 一起分发。当前维护者用 1.0.5 源码构建的单文件是 31,554,320 字节，整目录约 4,734 个文件 / 276,423,028 字节（约 263.6 MB）；打成 `NightVoyage-Worldbook-Windows-1.0.5.zip` 为 124,596,469 字节（约 118.8 MB；不同依赖版本会浮动）。
 
 验收可用环境变量：`DND_PORT=8619` 换端口、`DND_NO_BROWSER=1` 只起本地服务不开窗、`DND_SMOKE_SECONDS=30` 自动关窗、`DND_SPLASH_MIN=6` 启动封面至少停留秒数（自动化冒烟用）。
 
