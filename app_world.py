@@ -25,7 +25,7 @@ import world_audit as wa
 import world_core as wc
 
 ROOT = Path(__file__).parent
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 ART = ROOT / "docs" / "world" / "art"
 ART_UI = ART / "ui"
 
@@ -739,6 +739,9 @@ div[data-testid="stPopoverBody"]:has(.wmap){max-width:600px!important;min-width:
 .scene-panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:2px 0 10px;flex-wrap:wrap}
 .scene-panel-head .kicker{margin:0}
 .scene-panel-head .sub{margin:0}
+/* ---------- v1.0.6: HCI — 输入框首屏可见 ---------- */
+.st-key-scene-chat [data-testid="stElementContainer"]{flex:0 0 clamp(250px,calc(100vh - 640px),560px)!important;height:clamp(250px,calc(100vh - 640px),560px)!important}
+[data-testid="InputInstructions"]{display:none!important}
 .mem-card{display:flex;gap:12px;border:1px solid var(--brass-soft);border-radius:12px;padding:11px 14px;background:rgba(255,253,247,.78);margin-bottom:8px;box-shadow:0 3px 10px rgba(120,90,50,.04)}
 .mem-rank{font-family:var(--display);font-size:10px;letter-spacing:.08em;color:var(--brass);padding-top:3px;min-width:22px}
 .mem-body{flex:1;min-width:0}
@@ -2704,7 +2707,7 @@ def chat_html(wid: str, loc_id: str) -> str:
     for m in msgs:
         content = str(m.get("content", ""))
         if m.get("role") == "user":
-            rows.append(_bubble(me["name"], me["color"], content, "right", "你"))
+            rows.append(_bubble(me["name"], me["color"], content, "right user", "你"))
             continue
         if m.get("role") == "dice" and isinstance(m.get("check"), dict):
             rows.append(_dice_card(m["check"]))
@@ -2780,7 +2783,9 @@ def chat_html(wid: str, loc_id: str) -> str:
             '</style></head><body><div class="wrap">' + body +
             '</div><script>(function(){var w=document.querySelector(".wrap");if(!w)return;'
             'var k=w.children;var last=k[k.length-1];if(!last)return;last.classList.add("last");'
-            'if(last.getBoundingClientRect().height>220){window.scrollTo(0,Math.max(0,last.offsetTop-14));}'
+            'var u=document.querySelectorAll(".row.user");var a=u.length?u[u.length-1]:null;'
+            'var tail=a?(document.documentElement.scrollHeight-a.offsetTop):0;'
+            'if(last.getBoundingClientRect().height>220||(a&&tail>window.innerHeight)){window.scrollTo(0,Math.max(0,(a&&tail>window.innerHeight?a:last).offsetTop-14));}'
             'else{window.scrollTo(0,document.documentElement.scrollHeight);}})();</script></body></html>')
 
 
@@ -2826,10 +2831,10 @@ def scene_banner(wid: str, loc_id: str) -> None:
     loc = next((x for x in w["locations"] if x["id"] == loc_id), w["locations"][0])
     e = engine(wid)
     msgs = e.messages()
-    rnd = max(1, sum(1 for m in msgs if m.get("role") == "user"))
+    rnd = sum(1 for m in msgs if m.get("role") == "user") + 1
     _pov = wc.pov_of(w)
     _self = "我" if _pov == "first" else ("你" if _pov in ("second", "ttrpg") else e.protagonist_name())
-    here = "、".join(n["name"] for n in w["npcs"]) + "、" + _self
+    here = "、".join([n["name"] for n in w["npcs"] if n.get("name")] + [_self])
     cover = art_uri(wid + "-" + loc_id)
     img = ('<img src="' + cover + '" alt="">') if cover else ""
     _sstyle = (' style="background:linear-gradient(118deg,' + _accent_color(w) +
@@ -3317,7 +3322,8 @@ def page_scene() -> None:
                     ",".join(sorted(pl["id"] for pl in e.plugins() if pl["enabled"])),
                     ",".join(e.party_ids())])
     pending = e.review_entry(loc_id, mod_id, p)
-    if pending and SS.get("review_ack") != sig:
+    has_warn = any(i.get("level") == "warn" for i in pending)
+    if has_warn and SS.get("review_ack") != sig:
         SS.review_ack = sig
         review_dialog(pending)
     conn = _connector()
@@ -3343,7 +3349,8 @@ def page_scene() -> None:
         tabs = st.tabs(["现场", "记忆", "时线", "物品", "模组"])
         with tabs[0]:
             st.markdown('<div class="kicker" style="margin-bottom:6px">DIALOGUE / 现场</div>', unsafe_allow_html=True)
-            components.html(chat_html(wid, loc_id), height=540, scrolling=True)
+            with st.container(key="scene-chat"):
+                components.html(chat_html(wid, loc_id), height=540, scrolling=True)
             qs = quick_actions(wid, loc_id)
             if qs:
                 qcols = st.columns(len(qs))
@@ -3356,7 +3363,7 @@ def page_scene() -> None:
             with st.form("act", clear_on_submit=True):
                 c1, c2 = st.columns([5.2, 1.0])
                 with c1:
-                    typed = st.text_input("行动", placeholder="你要做什么？说，或者做。",
+                    typed = st.text_input("行动", placeholder="你要做什么？说，或者做。（Enter 提交）",
                                           label_visibility="collapsed", key="act-text")
                 with c2:
                     sent = st.form_submit_button("执行 →", use_container_width=True)

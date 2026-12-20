@@ -205,6 +205,16 @@ def test_review_entry_flags_conflicts(tmp_path: Path) -> None:
     assert "插件重名" in text2
 
 
+def test_review_entry_empty_party_is_info_only(tmp_path: Path) -> None:
+    """队伍为空只是 info，不该被当成需要弹窗确认的 warn。"""
+    eng = _engine(tmp_path)
+    eng.set_party([])
+    issues = eng.review_entry("tavern", "", {"name": "旅人", "character": "", "ruleset": "core"})
+    empty = [i for i in issues if i["title"] == "队伍是空的"]
+    assert empty and empty[0]["level"] == "info"
+    assert not any(i["level"] == "warn" for i in issues)
+
+
 def test_player_color_is_free(tmp_path: Path) -> None:
     """玩家配色不再互相限制；撞色交给同场 NPC 自动让色。"""
     eng = _engine(tmp_path)
