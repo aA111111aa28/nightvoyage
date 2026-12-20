@@ -15,6 +15,9 @@ SETTINGS_DIR_NAME = ".dnd_memory_engine"
 API_KEY_FIELD = "api_key"
 BASE_URL_FIELD = "base_url"
 MODEL_FIELD = "model"
+UI_FIELDS = {"ui_theme": ("cream", "contrast"),
+             "ui_font": ("normal", "large"),
+             "ui_motion": ("full", "reduce")}
 
 
 def settings_dir() -> Path:
@@ -96,6 +99,22 @@ def get_model() -> str:
 
 def set_model(model: str) -> bool:
     return _put(MODEL_FIELD, (model or "").strip())
+
+
+def get_ui(field: str, default: str = "") -> str:
+    """界面偏好：只认白名单取值，坏值回落到默认。"""
+    allowed = UI_FIELDS.get(field)
+    if not allowed:
+        return default
+    value = str(_read_raw().get(field, "") or "").strip()
+    return value if value in allowed else default
+
+
+def set_ui(field: str, value: str) -> bool:
+    allowed = UI_FIELDS.get(field)
+    if not allowed or value not in allowed:
+        return False
+    return _put(field, value)
 
 
 def mask(secret: str) -> str:

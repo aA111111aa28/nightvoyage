@@ -118,15 +118,23 @@ class JsonlEventSink:
 
 
 class MemoryJournal:
-    """记忆节点的追加式流水（第二本只读真源）：只追加、按 id 幂等。"""
+    """记忆节点的追加式流水：同一 id 可追加更新，read_all 以最后一版为准。
+
+    新记忆、编辑、固定、归档、墓碑都会落成一行；未变化的节点不会重复写。
+    这样 SQLite 损坏时，从 memories.jsonl 重建也能拿回工作台状态。
+    """
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._ids: set[str] = set()
+        self._fingerprints: dict[str, str] = {}
         self._loaded = False
 
-    def _load_ids(self) -> None:
+    @staticmethod
+    def _fingerprint(node: MemoryNode) -> str:
+        return json.dumps(node.model_dump(mode="json"), ensure_ascii=False, sort_keys=True)
+
+    def _load_state(self) -> None:
         if self._loaded:
             return
         self._loaded = True
@@ -138,27 +146,32 @@ class MemoryJournal:
                 if not line:
                     continue
                 try:
-                    self._ids.add(str(json.loads(line).get("id", "")))
-                except json.JSONDecodeError:
+                    data = json.loads(line)
+                    mid = str(data.get("id", ""))
+                except (json.JSONDecodeError, AttributeError):
                     continue
+                if mid:
+                    self._fingerprints[mid] = json.dumps(
+                        data, ensure_ascii=False, sort_keys=True
+                    )
 
     def append(self, nodes: Iterable[MemoryNode]) -> int:
-        self._load_ids()
+        self._load_state()
         written = 0
         with self.path.open("a", encoding="utf-8") as fh:
             for node in nodes:
-                if node.id in self._ids:
+                fp = self._fingerprint(node)
+                if self._fingerprints.get(node.id) == fp:
                     continue
                 fh.write(json.dumps(node.model_dump(mode="json"), ensure_ascii=False) + "\n")
-                self._ids.add(node.id)
+                self._fingerprints[node.id] = fp
                 written += 1
         return written
 
     def read_all(self) -> list[MemoryNode]:
         if not self.path.exists():
             return []
-        out: list[MemoryNode] = []
-        seen: set[str] = set()
+        out: dict[str, MemoryNode] = {}
         with self.path.open("r", encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
@@ -168,15 +181,12 @@ class MemoryJournal:
                     node = MemoryNode.model_validate(json.loads(line))
                 except Exception:  # noqa: BLE001 - 单行损坏不拖垮整本流水
                     continue
-                if node.id in seen:
-                    continue
-                seen.add(node.id)
-                out.append(node)
-        return out
+                out[node.id] = node  # 后写覆盖先写，位置保持首次出现
+        return list(out.values())
 
     def count(self) -> int:
-        self._load_ids()
-        return len(self._ids)
+        self._load_state()
+        return len(self._fingerprints)
 
 
 class SqliteStore:

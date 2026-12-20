@@ -49,6 +49,16 @@ def test_corrupt_file_degrades_to_empty(tmp_path, monkeypatch):
     assert ls.get_api_key() == "sk-new"
 
 
+def test_ui_prefs_whitelist_and_persist(tmp_path, monkeypatch):
+    monkeypatch.setenv("DND_HOME", str(tmp_path))
+    assert ls.get_ui("ui_theme", "cream") == "cream"
+    assert ls.set_ui("ui_theme", "contrast") is True
+    assert ls.get_ui("ui_theme", "cream") == "contrast"
+    assert ls.set_ui("ui_font", "huge") is False
+    assert ls.get_ui("ui_font", "normal") == "normal"
+    assert ls.set_ui("unknown", "x") is False
+
+
 def test_mask_hides_middle():
     assert ls.mask("") == ""
     assert ls.mask("short") == "*****"

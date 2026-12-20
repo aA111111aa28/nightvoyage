@@ -39,3 +39,4 @@ android/app/build/
 Thumbs.db
 .idea/
 .vscode/
+.dsh-code-index/

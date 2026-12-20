@@ -128,10 +128,10 @@
 奶油白 + 薄荷绿 + 珊瑚橙的浅色藏书楼：底色 `#FBF4E4`、纸面 `#FFFDF7`、正文 `#2E2A23`、次文 `#6E6253`、薄荷 `#9CC9B3` / `#6FA98C`、珊瑚 `#E4775E` / `#C95942`、黄铜 `#B08A4F` / `#D8B878`；新艺术花卉纸纹作底，太妃糖色亚克力浮层、黄铜细线与维多利亚花饰做层次。四界强调色只用于标签、边线与渐晕（灰烬 `#B3543E`、霓虹 `#35D0C8`、碎星 `#8C7BD8`）。
 标题用 Noto Serif SC（宋体衬线），英文大写标题用 Cinzel 小型大写，拉丁正文与引句用 Cormorant Garamond 及其斜体，花体副题用 Pinyon Script，古书印刷感正文用 IM Fell English；8pt 间距、1px 黄铜细线、圆角 8/12、180–320ms 动效与呼吸/微光动画；内容区不用卡片网格，选择器才用单选卡。
 左侧 72px 字轨固定十个入口（厅 / 书 / 角 / 规 / 模 / 插 / 创 / 学 / 典 / 我），页面滚到哪里都能直接换页；大厅 hero 右侧是五组数据读数。
-每个地点顶部是一张场景横幅，叠纸色渐变遮罩与 ROUND / PRESENT / SPACE 读数；场景页顶部是「地图」和「详情」两个浮层入口，左栏 200px 角色卡。v1.0.6 起，现场聊天框随视口高度伸缩（900 高时约 260px），行动框与快捷句留在首屏，Enter 提交，占位符直接写明；聊天优先锚定本回合玩家动作，而不是把掷骰与旁白开头滚出视野；纯 info 级入场提示（如队伍为空）不再弹窗，只在角色卡跨世界、模组挂错书、重名或插件冲突等 warn 级问题才弹「入场检查」。
+每个地点顶部是一张场景横幅，叠纸色渐变遮罩与 ROUND / PRESENT / SPACE 读数；场景页顶部是「地图」和「详情」两个浮层入口，左栏 200px 角色卡。v1.0.6 起，现场聊天框随视口高度伸缩（900 高时约 260px），行动框与快捷句留在首屏，Enter 提交，占位符直接写明；聊天优先锚定本回合玩家动作，而不是把掷骰与旁白开头滚出视野；纯 info 级入场提示（如队伍为空）不再弹窗，只在角色卡跨世界、模组挂错书、重名或插件冲突等 warn 级问题才弹「入场检查」。v1.0.7 起记忆页签下方新增记忆工作台，可改写正文、固定或归档；「我」页增加界面偏好（奶油纸 / 高对比、标准 / 大号字、完整 / 减弱动效）与可展开的模型端点设置。
 群聊按角色配色分侧：玩家在右（珊瑚气泡），NPC 在左（纸面气泡），DM 旁白居中且用上下细线与「NARRATIVE / 旁白」小标单独标识。
 
-截图（`docs/world/ui-check/`）：`32-exe-brand-splash.png`（启动画面）、`33-exe-brand-hall.png`（独立窗口空书架大厅）、`28-tutorial.png`（新手教程）、`29-manual.png`（带图说明书）、`30-rules.png`（仅核心 D20）、`34-forge-ai.png`（内容工坊 AI 帮写）、`35-forge-import.png`（内容工坊导入预览）；`25-exe-hall-map.png`、`27-exe-final-window.png` 是 1.0.0 地图版 / 品牌改版前的历史截图。装饰图与字体来源见 `docs/WORLD-ART-CREDITS.md`。
+截图（`docs/world/ui-check/`）：`32-exe-brand-splash.png`（启动画面）、`33-exe-brand-hall.png`（独立窗口空书架大厅）、`28-tutorial.png`（新手教程）、`29-manual.png`（带图说明书）、`30-rules.png`（仅核心 D20）、`34-forge-ai.png`（内容工坊 AI 帮写）、`35-forge-import.png`（内容工坊导入预览）；`25-exe-hall-map.png`、`27-exe-final-window.png` 是 1.0.0 地图版 / 品牌改版前的历史截图；`43-v107-dice-advantage.png`（D20 优势检定）、`44-v107-memory-workbench.png`（记忆工作台）、`45-v107-me-contrast.png`（高对比界面）是 v1.0.7 的新截图。装饰图与字体来源见 `docs/WORLD-ART-CREDITS.md`。
 
 素材全部本地生成，不依赖三方服务：
 
@@ -156,13 +156,31 @@
 
 不填 Key 也能玩：事件、记忆照常落盘，旁白由本地规则引擎写。
 填 Key 后才把「世界书 + 当前规则书 + 所选模组（若有）+ 检索到的记忆 + 最近对话」交给模型；Key 默认只存在会话内存，勾选「记住在这台电脑上」才写入 `%USERPROFILE%\.dnd_memory_engine\settings.json`（不进仓库）。
-入口在「我」页最下方的 MODEL 一段。
+入口在「我」页最下方的 MODEL 一段；展开「高级 · 接口地址与模型」可改 OpenAI 兼容的 Base URL 与模型名（默认 `https://api.deepseek.com/v1` 与 `deepseek-chat`），这三项与 Key 一起由「记住在这台电脑上」写入用户目录。
 
 在线叙事会带最近 8 轮对话（user/dm 角色），不是只发当前一句；TALK 事件挂在实际说话人身上，而不是默认第一个 NPC。
 
 规则书与模组都进了系统提示词：`ruleset_rule()` 取「我」页当前的规则书，要求按条款判定，并按引擎给出的检定结果叙事、不得改写点数或成败；`module_rule()` 取场景选中的模组，把梗概、三幕、钩子与报酬交给 DM 作背景压力。社区发布的规则/模组文本先经 `clean_plugin_text()` 去控制符并加抗注入声明。角色卡在进入场景时由 `apply_character()` 把属性与起手装备写进玩家存档；换卡会换属性、补齐新装备，并保留此前拿到的物品。
 
-**D20 自动检定**：玩家输入行动后，`world_core.detect_check()` 按关键词判断这次行动考验哪条属性（体质 / 理智 / 声望），`check_dc()` 取难度（困难 13、极难 16，默认 10）。`WorldEngine.roll_check()` 掷 d20 并加上当前属性：点数 + 属性 ≥ 难度即成功，掷出 20 必成功且对应属性 +1，掷出 1 必失败并追加声望 -1；普通失败扣 1 点对应属性。体质归零会标记倒地，场景角色卡给出「休整」按钮（`WorldEngine.rest()` 恢复体质 +3、理智 +1）。检定以 `role="dice"` 写入 `scene.jsonl`，界面渲染成骰子卡（点数、`d20 + 属性 = 合计 · 难度`、成功/失败与 D20 徽章），离线旁白按成败选用不同句子，在线提示词则把检定结果明确交给模型且禁止改写。
+**D20 自动检定**：玩家输入行动后，`world_core.detect_check()` 按关键词判断这次行动考验哪条属性（体质 / 理智 / 声望），`check_dc()` 取难度（困难 13、极难 16，默认 10）。`WorldEngine.roll_check()` 掷 d20 并加上当前属性：点数 + 属性 ≥ 难度即成功，掷出 20 必成功且对应属性 +1，掷出 1 必失败并追加声望 -1；普通失败扣 1 点对应属性。体质归零会标记倒地，场景角色卡给出「休整」按钮（`WorldEngine.rest()` 恢复体质 +3、理智 +1）。检定以 `role="dice"` 写入 `scene.jsonl`，界面渲染成骰子卡（点数、`d20 + 属性 = 合计 · 难度`、成功/失败与 D20 徽章），离线旁白按成败选用不同句子，在线提示词则把检定结果明确交给模型且禁止改写。v1.0.7 起，行动里出现「优势 / 有利 / 占优 / 把握很大」或「劣势 / 不利 / 被压制 / 处于下风」时，`check_mode()` 决定两次取高 / 取低（同时出现按普通掷）；`roll_check(mode=, stat=, dc=)` 也接受显式参数，自定义难度夹在 5–30。
+
+### 6.1 记忆工作台（v1.0.7）
+
+场景「记忆」页签先列当前检索到的记忆卡，下方是 **MEMORY WORKBENCH / 记忆工作台**：
+
+- 每条记忆可展开，看到完整正文、T 回合、地点、`kind`、显著度/重要度、空间 id；
+- **改写**：保存只改这条记忆的正文（最多 400 字），不改事件流水与审计链；
+- **固定**：`extra.pinned=True`，不随时间衰减（时近项视为 1），检索时绕过 `min_weight` / `min_score` 门槛，但仍受空间子树与迷雾剪枝；
+- **归档**：`extra.archived=True`，默认不进 `retrieve()` 与上下文，可按「显示已归档的记忆」找回并恢复；`audit()` 与 `audit_mode` 检索始终可见；
+- 墓碑记忆不可编辑 / 固定 / 归档。
+
+底层接口是 `WorldEngine.memory_workbench() / edit_memory() / pin_memory() / archive_memory()`，对应 `MemoryTree.edit() / set_flagged()`。`memories.jsonl` 改为同一 id 可追加更新，重建时以最后一行覆盖先前状态。
+
+### 6.2 界面偏好与错误恢复（v1.0.7）
+
+「我」页 INTERFACE 一段有三个开关：界面主题（奶油纸 / 高对比）、字体大小（标准 / 大号，根字号 17.4px）、界面动效（完整 / 减弱）。高对比主题关闭纸纹与毛玻璃、换成纯白卡面与深色文字；减弱动效同时尊重系统 `prefers-reduced-motion`。偏好通过 `local_settings.get_ui() / set_ui()` 写入用户目录（`~/.dnd_memory_engine/settings.json`），下次启动仍保留。
+
+页面入口包在可恢复异常边界里：某页数据损坏时显示「RECOVERABLE ERROR / 可恢复错误」卡片、可展开的技术细节与「回到大厅」按钮，而不是整页白屏；存档不会被自动改写。
 
 ## 7. 叙事与去 AI 味
 
@@ -222,7 +240,7 @@
 
 - `world.db`：SQLite 二级索引，可重建。
 - `events.jsonl`：事件流水，唯一真源。重开存档时序号会从已有事件恢复，否则新事件会撞上旧 id 被静默丢弃（有回归测试守着）。
-- `memories.jsonl`：记忆流水。
+- `memories.jsonl`：记忆流水。v1.0.7 起同一 id 的编辑、固定、归档与墓碑会追加新行，`read_all()` 以最后一版为准，因此从本文件重建也能拿回工作台状态。
 - `scene.jsonl`：对话与旁白（可回看）。
 - `plugins.json`：插件开关（含自建插件记录）。
 - `party.json`：当前同行；`data/profile.json` 存玩家名字、颜色、当前角色卡与规则书。
@@ -237,7 +255,7 @@
 ```
 
 `tests/test_world.py` 在测试夹具注入的示例世界上覆盖三本世界书、插件默认全开与开关持久化、一回合写入事件与记忆、物品与角色面板、自建角色、重开引擎后消息与轮次一致、重开存档后事件序号不重号且记忆仍可检索、叙事带上最近对话、TALK 事件挂实际说话人、重开前自动备份、社区插件提示词清理；另有队伍写入、MODULES / RULESETS / CHARACTERS 数量与 `review_entry` 检出跨世界模组；`test_review_entry_empty_party_is_info_only` 覆盖空队伍只返回 info、不产生 warn。
-当前全量 **159 项**（含 `tests/test_humanizer.py` 6 条、`tests/test_community.py` 9 条、`tests/test_desktop_launcher.py` 5 条、`tests/test_content_forge.py` 11 条、`tests/test_offline_echo.py` 9 条，以及 `tests/test_world.py` 覆盖四视角、三种加入方式、规则书/模组提示词注入与角色卡属性装备应用的新增回归）。`tests/test_community.py` 另外覆盖世界书五栏正文审阅、可选地图（文字/图片）发布与注册、发布后地点 id 去重、空地点占位与 `[新地点]` 替换落盘。`tests/test_d20.py` 覆盖属性判定、难度选择、骰子事件与失败扣属性、大成功 / 大失败、倒地与休整，以及在线提示词里的检定结果。`tests/test_content_forge.py` 覆盖 Markdown / 纯文本 / JSON / PDF 拆分、属性截断、AI 成功 / 失败 / 离线回退与模组三幕清洗。
+当前全量 **165 项**（含 `tests/test_humanizer.py` 6 条、`tests/test_community.py` 9 条、`tests/test_desktop_launcher.py` 5 条、`tests/test_content_forge.py` 11 条、`tests/test_offline_echo.py` 9 条、`tests/test_memory_workbench.py` 5 条，以及 `tests/test_world.py` 覆盖四视角、三种加入方式、规则书/模组提示词注入与角色卡属性装备应用的新增回归）。`tests/test_community.py` 另外覆盖世界书五栏正文审阅、可选地图（文字/图片）发布与注册、发布后地点 id 去重、空地点占位与 `[新地点]` 替换落盘。`tests/test_d20.py` 覆盖属性判定、难度选择、骰子事件与失败扣属性、大成功 / 大失败、倒地与休整，以及在线提示词里的检定结果。`tests/test_memory_workbench.py` 覆盖记忆改写 / 固定 / 归档、墓碑保护、固定项不衰减与绕过分数门槛、`memories.jsonl` 同 id 更新及重放恢复，以及 D20 优势 / 劣势 / 自定义属性与难度。`tests/test_content_forge.py` 覆盖 Markdown / 纯文本 / JSON / PDF 拆分、属性截断、AI 成功 / 失败 / 离线回退与模组三幕清洗。
 
 ## 12. 已知边界
 
@@ -247,4 +265,5 @@
 - 世界书没写地点时，离线模式停在占位地点「未名之地」；在线模式才会由 DM 在第一回合自动命名。
 - Windows 版是 pywebview（WebView2）独立窗口，不再调起浏览器；Android 版 1.0.3 起是完整版原生 WebView 壳 + 本地 SPA：模组、7 个插件开关、物品、设定与场景面板都已对齐桌面（手机宽度下导航 5×2、场景单列）。Android 在线流式 / 文件选择 / 备份桥未在真机实测；APK 由发布者用自有密钥签名（见 `docs/ANDROID-BUILD.md`）。
 - 内容工坊的 PDF 只读文字层，不做 OCR；本地拆分的精度取决于文档是否有清晰标题 / 标签；整套发布不是数据库事务，失败的步骤需要到「我发布的」里清理后重试（见 [CONTENT-FORGE.md](CONTENT-FORGE.md)）。
+- 记忆工作台改写的是记忆正文，不会改写事件流水；归档与固定写在 `extra` 里，SQLite 损坏后由 `memories.jsonl` 的最后一行恢复。
 - 发布前仍建议自行确认商标、商用授权与 API Key 的本地存储安全（见根目录 `NOTICE` 与 `docs/WORLD-ART-CREDITS.md`）。

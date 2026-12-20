@@ -33,7 +33,7 @@ _SAMPLE_NAMES = (
     "WORLDS", "WORLD_INDEX", "WORLD_MAPS", "RULESETS", "MODULES",
     "CHARACTERS", "SCENE_OPENERS", "LOC_AMBIENT", "OFFLINE_NPC_LINES",
 )
-_SAMPLE_MODULES = {"test_world", "test_community", "test_humanizer", "test_d20"}
+_SAMPLE_MODULES = {"test_world", "test_community", "test_humanizer", "test_d20", "test_memory_workbench"}
 
 
 @pytest.fixture(autouse=True)

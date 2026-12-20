@@ -44,6 +44,16 @@ class MemoryNode(BaseModel):
     is_tombstone: bool = False    # 剪枝只打墓碑，不物理删除（保留审计链）
     extra: dict[str, Any] = Field(default_factory=dict)
 
+    @property
+    def pinned(self) -> bool:
+        """工作台固定标记：写进 extra，独立于墓碑/归档。"""
+        return bool(self.extra.get("pinned"))
+
+    @property
+    def archived(self) -> bool:
+        """工作台归档标记：写进 extra，默认检索过滤、审计可见、可恢复。"""
+        return bool(self.extra.get("archived"))
+
     def effective_score(
         self,
         now_tick: int,
@@ -51,8 +61,11 @@ class MemoryNode(BaseModel):
         half_life: float = HALF_LIFE_TICKS,
         cause_weight: float = 0.5,
     ) -> float:
-        """综合打分：关系权重 + 时近性 + 重要度，再按因果深度折减。"""
-        elapsed = max(0, now_tick - self.tick)
+        """综合打分：关系权重 + 时近性 + 重要度，再按因果深度折减。
+
+        被 pin 的记忆不参与时近性衰减（recency 视为 1.0）。
+        """
+        elapsed = 0 if self.pinned else max(0, now_tick - self.tick)
         recency = 0.5 ** (elapsed / half_life) if half_life > 0 else 1.0
         w_norm = max(0.0, min(1.0, relation_weight / WEIGHT_MAX)) if WEIGHT_MAX else 0.0
         base = 0.45 * w_norm + 0.30 * recency + 0.25 * self.importance
@@ -68,10 +81,12 @@ def _empty_stats() -> dict[str, Any]:
         "total_nodes": 0,
         "space_pruned": 0,
         "tombstone_filtered": 0,
+        "archived_filtered": 0,
         "fog_filtered": 0,
         "low_weight_filtered": 0,
         "low_score_filtered": 0,
         "causal_added": 0,
+        "pinned_kept": 0,
         "returned": 0,
         "baseline_tokens": 0.0,
     "candidate_tokens": 0.0,
@@ -110,9 +125,52 @@ class MemoryTree:
         self._nodes[node_id] = node
         return node
 
-    def materialize(self, node_id: str, now_tick: int, half_life: float = HALF_LIFE_TICKS) -> MemoryNode:
-        """惰性实体化（裁决 Q2）：把衰减后的显著度就地写回，时间戳对齐 now。"""
+    def set_flagged(self, node_id: str, *, pinned: bool | None = None,
+                    archived: bool | None = None) -> MemoryNode:
+        """工作台开关：固定（不衰减）与归档（默认不检索、可恢复）。"""
         node = self._nodes[node_id]
+        extra = dict(node.extra)
+        if pinned is not None:
+            if pinned:
+                extra["pinned"] = True
+            else:
+                extra.pop("pinned", None)
+        if archived is not None:
+            if archived:
+                extra["archived"] = True
+            else:
+                extra.pop("archived", None)
+        updated = node.model_copy(update={"extra": extra})
+        self._nodes[node_id] = updated
+        return updated
+
+    def edit(self, node_id: str, *, summary: str | None = None,
+             importance: float | None = None) -> MemoryNode:
+        """改写记忆正文或重要度；不改事件、不改审计链。"""
+        node = self._nodes[node_id]
+        update: dict[str, Any] = {}
+        if summary is not None:
+            text = str(summary).strip()
+            if not text:
+                raise ValueError("记忆正文不能为空")
+            update["summary"] = text
+        if importance is not None:
+            val = float(importance)
+            if not 0.0 <= val <= 1.0:
+                raise ValueError("重要度必须在 0 到 1 之间")
+            update["importance"] = val
+        updated = node.model_copy(update=update)
+        self._nodes[node_id] = updated
+        return updated
+
+    def materialize(self, node_id: str, now_tick: int, half_life: float = HALF_LIFE_TICKS) -> MemoryNode:
+        """惰性实体化（裁决 Q2）：把衰减后的显著度就地写回，时间戳对齐 now。
+
+        被 pin 的记忆不参与衰减：原样返回，不改 prominence / tick。
+        """
+        node = self._nodes[node_id]
+        if node.pinned:
+            return node
         elapsed = max(0, now_tick - node.tick)
         if elapsed == 0:
             return node
@@ -176,6 +234,10 @@ class MemoryTree:
             if node.is_tombstone and not audit_mode:
                 stats["tombstone_filtered"] += 1
                 continue
+            if node.archived and not audit_mode:
+                # 归档独立于墓碑：默认检索过滤，审计通道仍可见，随时可恢复
+                stats["archived_filtered"] += 1
+                continue
             if space_ids is not None and node.space_id not in space_ids:
                 stats["space_pruned"] += 1
                 continue
@@ -189,6 +251,8 @@ class MemoryTree:
             causal_ids.setdefault(eid, depth)
         for node in self._nodes.values():
             if node.is_tombstone or node.id in candidates:
+                continue
+            if node.archived and not audit_mode:
                 continue
             if node.event_id and node.event_id in causal_ids:
                 candidates[node.id] = node.model_copy(
@@ -214,13 +278,17 @@ class MemoryTree:
                 node.subject_id or node.owner_id
             )
             weight = graph.get(subject_id, counterpart, node.relation_kind).ab
-            if not audit_mode and weight < min_weight:
+            pinned = node.pinned
+            # pin 的记忆绕过权重/分数门槛（空间与迷雾剪枝仍生效）
+            if not audit_mode and not pinned and weight < min_weight:
                 stats["low_weight_filtered"] += 1
                 continue
             score = node.effective_score(now_tick, relation_weight=weight)
-            if not audit_mode and score < min_score:
+            if not audit_mode and not pinned and score < min_score:
                 stats["low_score_filtered"] += 1
                 continue
+            if not audit_mode and pinned:
+                stats["pinned_kept"] += 1
             rows.append({
                 "memory": node,
                 "score": round(score, 6),
@@ -236,7 +304,9 @@ class MemoryTree:
 
         if materialize:
             for row in rows:
-                # 只有被真正召回的记忆才把衰减写回（惰性实体化）
+                # 只有被真正召回的记忆才把衰减写回（惰性实体化）；pinned 不衰减
+                if row["memory"].pinned:
+                    continue
                 touched = self.materialize(row["memory"].id, now_tick)
                 row["memory"] = touched
 
@@ -272,6 +342,9 @@ class MemoryTree:
                 "tick": node.tick,
                 "cause_depth": node.cause_depth,
                 "is_tombstone": node.is_tombstone,
+                "pinned": node.pinned,
+                "archived": node.archived,
+                "relation_kind": node.relation_kind,
                 "summary": node.summary,
             })
         rows.sort(key=lambda r: (r["tick"], r["id"]), reverse=True)

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import time
+import traceback
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,7 +26,7 @@ import world_audit as wa
 import world_core as wc
 
 ROOT = Path(__file__).parent
-APP_VERSION = "1.0.6"
+APP_VERSION = "1.0.7"
 ART = ROOT / "docs" / "world" / "art"
 ART_UI = ART / "ui"
 
@@ -38,6 +39,11 @@ SS.setdefault("w", "")
 SS.setdefault("l", "gate")
 SS.setdefault("module", "")
 SS.setdefault("engines", {})
+SS.setdefault("ui_theme", "cream")
+SS.setdefault("ui_font", "normal")
+SS.setdefault("ui_motion", "full")
+SS.setdefault("base_url", "")
+SS.setdefault("model", "")
 if "profile" not in SS:
     SS.profile = wc.load_profile()
 
@@ -48,6 +54,22 @@ if not SS.get("api_key"):
         SS.api_key = _ls.get_api_key() or ""
     except Exception:  # noqa: BLE001 - 读不到就当没有 Key
         SS.api_key = ""
+if not SS.get("base_url") or not SS.get("model"):
+    try:
+        import local_settings as _ls0
+        SS.base_url = SS.get("base_url") or _ls0.get_base_url()
+        SS.model = SS.get("model") or _ls0.get_model()
+    except Exception:  # noqa: BLE001 - 读不到就用默认接口
+        pass
+if not SS.get("_ui_loaded"):
+    try:
+        import local_settings as _ls1
+        SS.ui_theme = _ls1.get_ui("ui_theme", SS.get("ui_theme") or "cream")
+        SS.ui_font = _ls1.get_ui("ui_font", SS.get("ui_font") or "normal")
+        SS.ui_motion = _ls1.get_ui("ui_motion", SS.get("ui_motion") or "full")
+    except Exception:  # noqa: BLE001 - 读不到就用默认界面
+        pass
+    SS._ui_loaded = True
 
 NAV = [("hall", "世界大厅", "厅"), ("worlds", "世界书", "书"), ("chars", "角色", "角"),
        ("rules", "规则", "规"), ("mods", "模组", "模"), ("plugins", "插件", "插"),
@@ -770,8 +792,63 @@ div[data-testid="stPopoverBody"]:has(.wmap){max-width:600px!important;min-width:
 .inv-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px dashed rgba(176,138,79,.24);padding:8px 2px;font-family:var(--serif);color:var(--ink2)}
 .inv-row b{font-weight:600}
 .inv-row .q{color:var(--muted);font-size:.8rem}
+
+/* ---------- v1.0.7: 记忆工作台 / 可恢复错误卡 ---------- */
+.mem-wb-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:20px 0 4px;padding-top:15px;border-top:1px solid var(--brass-soft)}
+.mem-wb-sum{font-family:var(--serif);font-size:.95rem;line-height:1.85;color:var(--ink2);padding:4px 2px 10px}
+.mem-wb-meta{font-family:var(--display);font-size:9px;letter-spacing:.12em;color:var(--muted)}
+.err-card{border:1px solid rgba(201,89,66,.5);border-radius:14px;padding:22px 26px;background:linear-gradient(155deg,rgba(255,249,238,.96),rgba(250,232,216,.8));margin:18px 0}
+.err-card .err-k{font-family:var(--display);font-size:9.5px;letter-spacing:.2em;color:var(--coral2);text-transform:uppercase;margin-bottom:4px}
+.err-card h3{margin:.2rem 0 .5rem}
+.err-card p{font-family:var(--serif);color:var(--ink2);line-height:1.8;margin:0}
+@media (max-width:900px){.hero{padding:30px 26px 28px}.hero-grid{grid-template-columns:1fr;gap:22px}.startgrid{grid-template-columns:1fr}}
 </style>"""
-st.markdown(CSS, unsafe_allow_html=True)
+
+
+def _save_ui_prefs() -> None:
+    """界面偏好写进用户目录；失败也不影响当前会话。"""
+    try:
+        import local_settings as _ls
+        _ls.set_ui("ui_theme", str(SS.get("ui_theme") or "cream"))
+        _ls.set_ui("ui_font", str(SS.get("ui_font") or "normal"))
+        _ls.set_ui("ui_motion", str(SS.get("ui_motion") or "full"))
+    except Exception:  # noqa: BLE001 - 偏好读写在本地，失败静默
+        pass
+
+
+def _ui_prefs_css() -> str:
+    """界面偏好：奶油纸 / 高对比、标准 / 大号字、完整 / 减弱动效。"""
+    theme = str(SS.get("ui_theme") or "cream")
+    font = str(SS.get("ui_font") or "normal")
+    motion = str(SS.get("ui_motion") or "full")
+    out = [
+        ":focus-visible{outline:3px solid var(--coral)!important;outline-offset:2px!important}",
+        "@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}",
+    ]
+    if theme == "contrast":
+        out.append(
+            ":root{--ink:#14110D;--ink2:#2A2218;--muted:#4B3E2D;--faint:#63543F;"
+            "--brass:#72531F;--brass2:#9A7438;--brass-soft:rgba(80,58,25,.55);"
+            "--coral:#C24A33;--coral2:#A63723;--mint-ink:#1F4C3E}"
+            ".stApp{background:#FFFEF8!important}"
+            ".stApp::before,.stApp::after{display:none!important}"
+            ".hero{background:#FFFEF8!important;backdrop-filter:none!important;box-shadow:0 10px 26px rgba(50,35,10,.18)!important}"
+            ".hero::before{display:none!important}"
+            ".hero-spec{background:#FFFFFF!important;backdrop-filter:none!important}"
+            ".card,.panelbox,.startcard,.mem-card,.guide-hero,.banner,.wrow:hover{background:#FFFFFF!important;box-shadow:none!important}"
+            'section[data-testid="stSidebar"]{background:#FFF9EC!important;box-shadow:none!important}'
+            'section[data-testid="stSidebar"] div[data-testid="stButton"]>button{background:#FFFFFF!important}'
+            ".tag,.chip,.modechip{background:#FFFFFF!important;color:#2A2218!important;border-color:rgba(80,58,25,.5)!important}"
+        )
+    if font == "large":
+        out.append("html{font-size:17.4px}")
+    if motion == "reduce":
+        out.append("*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}")
+    return "\n".join(out)
+
+
+_css_parts = CSS.rsplit("</style>", 1)
+st.markdown(_css_parts[0] + _ui_prefs_css() + "\n</style>" + _css_parts[1] if len(_css_parts) == 2 else CSS, unsafe_allow_html=True)
 
 
 def sidebar_nav() -> None:
@@ -2584,6 +2661,24 @@ def page_me() -> None:
         st.markdown('<div class="sub" style="font-size:.76rem;margin-top:8px;line-height:1.7">'
                     '颜色随便挑。真撞上了，NPC 和同行会自己换开，不用你让。</div>', unsafe_allow_html=True)
 
+    section("INTERFACE / 界面")
+    st.markdown('<div class="sub" style="font-size:.8rem;color:var(--muted);line-height:1.8">'
+                '主题、字号与动效只影响本机界面，不改存档。高对比会关掉纸纹与毛玻璃，把文字和边框压深。</div>',
+                unsafe_allow_html=True)
+    ui1, ui2, ui3 = st.columns(3)
+    with ui1:
+        st.radio("界面主题", options=["cream", "contrast"],
+                 format_func=lambda x: "奶油纸" if x == "cream" else "高对比",
+                 key="ui_theme", horizontal=True, on_change=_save_ui_prefs)
+    with ui2:
+        st.radio("字体大小", options=["normal", "large"],
+                 format_func=lambda x: "标准" if x == "normal" else "大号",
+                 key="ui_font", horizontal=True, on_change=_save_ui_prefs)
+    with ui3:
+        st.radio("界面动效", options=["full", "reduce"],
+                 format_func=lambda x: "完整" if x == "full" else "减弱",
+                 key="ui_motion", horizontal=True, on_change=_save_ui_prefs)
+
     section("ACTIVE CHARACTER / 角色卡")
     names = [c["id"] for c in wc.CHARACTERS]
     if names:
@@ -2611,7 +2706,7 @@ def page_me() -> None:
     st.markdown('<div class="sub" style="font-size:.8rem;color:var(--dim);max-width:720px;'
                 'line-height:1.8">不填也能玩：本地规则写旁白，记忆、事件照常落盘。'
                 '填了 Key，会把世界书、检索到的记忆和最近对话交给模型，句子更长，也更能接住你的话。'
-                'Key 只留在这次会话；勾下面才写到本机，不进仓库。</div>', unsafe_allow_html=True)
+                'Key 只留在这台电脑的会话或用户目录；绝不进仓库。</div>', unsafe_allow_html=True)
     kc1, kc2 = st.columns([3.0, 1.0])
     with kc1:
         key = st.text_input("DeepSeek API Key", value=SS.get("api_key", ""), type="password",
@@ -2622,14 +2717,30 @@ def page_me() -> None:
                     ("已接入 · 在线优先" if SS.get("api_key") else "离线模式") + '</div>',
                     unsafe_allow_html=True)
     SS.api_key = (key or "").strip()
+    with st.expander("高级 · 接口地址与模型", expanded=False):
+        bc1, bc2 = st.columns([1.6, 1.0])
+        with bc1:
+            base_url = st.text_input("Base URL", value=SS.get("base_url", ""),
+                                     placeholder="https://api.deepseek.com/v1",
+                                     key="me-base-url")
+        with bc2:
+            model = st.text_input("模型", value=SS.get("model", ""),
+                                  placeholder="deepseek-chat", key="me-model")
+        st.caption("OpenAI 兼容的 Chat Completions 接口。留空使用默认：https://api.deepseek.com/v1 与 deepseek-chat。")
+    SS.base_url = (base_url or "").strip()
+    SS.model = (model or "").strip()
     try:
         import local_settings as _ls
         _remember = st.checkbox("记住在这台电脑上（写入用户目录，不进仓库）",
                                 value=bool(_ls.get_api_key()), key="me-remember")
         if _remember and SS.api_key:
             _ls.set_api_key(SS.api_key)
+            _ls.set_base_url(SS.base_url)
+            _ls.set_model(SS.model)
         elif not _remember:
             _ls.clear_api_key()
+            _ls.set_base_url("")
+            _ls.set_model("")
     except Exception:  # noqa: BLE001 - 设置读写失败不影响游戏
         st.caption("本机记住 Key 不可用；本次会话仍可正常在线。")
 
@@ -2643,7 +2754,7 @@ def page_me() -> None:
         msgs = e.messages()
         rows.append('<div class="item"><span>' + esc(w["name"]) + '</span><span class="q">' +
                     str(sum(1 for m in msgs if m.get("role") == "user")) + ' 回合 / ' +
-                    str(len(e.recall(w["locations"][0]["id"]))) + ' 条记忆</span></div>')
+                    str(len(e.memory_workbench(include_archived=False))) + ' 条记忆</span></div>')
     st.markdown('<div class="panelbox">' + "".join(rows) + '</div>', unsafe_allow_html=True)
     st.caption("存档位置：data/worlds/<世界>/；玩家档案：data/profile.json。删掉对应世界目录就是重开。")
     _d1, _d2, _ = st.columns([1.3, 1.15, 2.6])
@@ -2811,12 +2922,22 @@ def _dice_card(check: dict) -> str:
     mod = str(check.get("mod", 0))
     total = str(check.get("total", 0))
     dc = str(check.get("dc", 10))
+    mode = str(check.get("mode") or "normal")
+    rolls = check.get("rolls") or []
     verdict = "成功" if ok else "失败"
     note = "掷出 20 · 顺势" if nat20 else ("掷出 1 · 逆势" if nat1 else "")
-    math = "d20 " + roll + " + " + stat + " " + mod + " = " + total + " · 难度 " + dc
+    mode_label = "优势" if mode == "advantage" else ("劣势" if mode == "disadvantage" else "")
+    if mode_label and len(rolls) > 1:
+        dice_show = " / ".join(str(x) for x in rolls)
+        pick = "取高" if mode == "advantage" else "取低"
+        math = "d20 " + dice_show + "（" + pick + "） + " + stat + " " + mod + " = " + total + " · 难度 " + dc
+        title = "D20 · " + label + " · " + mode_label
+    else:
+        math = "d20 " + roll + " + " + stat + " " + mod + " = " + total + " · 难度 " + dc
+        title = "D20 · " + label
     return ('<div class="dice-wrap"><div class="dice-card ' + ("ok" if ok else "fail") + '">'
             '<div class="dice-face">' + esc(roll) + '</div><div class="dice-body">'
-            '<div class="dice-title">D20 · ' + esc(label) + '</div>'
+            '<div class="dice-title">' + esc(title) + '</div>'
             '<div class="dice-math">' + esc(math) + '</div>'
             '<div class="dice-badge">' + verdict + ((" · " + esc(note)) if note else "") + '</div>'
             '</div></div></div>')
@@ -3107,7 +3228,6 @@ def _scene_memory_panel(e: wc.WorldEngine, w: dict, loc_id: str) -> None:
     if not rows:
         st.markdown('<div class="empty">这里还没有记忆。对话、移动与判定会逐回合沉淀进来；'
                     '随着地点与关系增多，记忆树会自己长出枝丫。</div>', unsafe_allow_html=True)
-        return
     cards = []
     for idx, r in enumerate(rows, start=1):
         node = None
@@ -3141,8 +3261,69 @@ def _scene_memory_panel(e: wc.WorldEngine, w: dict, loc_id: str) -> None:
             '<div class="mem-bar"><i style="width:' + str(pct) + '%"></i></div>'
             '</div></div>')
     st.markdown("".join(cards), unsafe_allow_html=True)
-    st.caption("综合分 = 关系权重 45% + 时近 30% + 重要度 25%，再乘显著度并按因果深度折减。"
-               "久未被召回的记忆会变轻；关系越重，相关的事越容易被想起来。")
+    if rows:
+        st.caption("综合分 = 关系权重 45% + 时近 30% + 重要度 25%，再乘显著度并按因果深度折减。"
+                   "久未被召回的记忆会变轻；关系越重，相关的事越容易被想起来。")
+    _scene_memory_workbench(e, w, loc_id)
+
+
+def _scene_memory_workbench(e: wc.WorldEngine, w: dict, loc_id: str) -> None:
+    """记忆工作台：编辑正文、固定（不衰减）、归档（默认不检索、可恢复）。"""
+    loc_names = {x["id"]: x["name"] for x in w.get("locations", [])}
+    all_rows = e.memory_workbench(include_archived=True)
+    active = [r for r in all_rows if not r["archived"]]
+    archived = [r for r in all_rows if r["archived"]]
+    st.markdown(
+        '<div class="mem-wb-head"><div class="kicker">MEMORY WORKBENCH / 记忆工作台</div>'
+        '<div class="sub">共 ' + str(len(active)) + ' 条 · 已归档 ' + str(len(archived)) + ' 条</div></div>',
+        unsafe_allow_html=True)
+    st.caption("固定：不随时间衰减，也不被权重与分数门槛滤掉；归档：默认不进入检索与上下文，可随时恢复。"
+               "改写只动这条记忆的正文，不改事件流水。")
+    show_archived = st.checkbox("显示已归档的记忆", value=False,
+                                key="mem-wb-show-archived-" + e.world_id)
+    rows = all_rows if show_archived else active
+    if not rows:
+        st.markdown('<div class="empty">没有可显示的记录；勾上「显示已归档」可以找回旧记忆。</div>',
+                    unsafe_allow_html=True)
+        return
+    if len(rows) > 30:
+        st.caption("先列出前 30 条；固定项优先，其余按回合倒序。")
+        rows = rows[:30]
+    for r in rows:
+        mid = r["id"]
+        loc_name = loc_names.get(r["loc"], "世界") if r["loc"] else "世界"
+        flag = "固定 · " if r["pinned"] else ""
+        flag += "已归档 · " if r["archived"] else ""
+        title = flag + "T" + str(r["tick"]) + " · " + loc_name + " · " + r["kind"]
+        with st.expander(title, expanded=False):
+            st.markdown('<div class="mem-wb-sum">' + esc(r["summary"]) + '</div>', unsafe_allow_html=True)
+            st.markdown('<div class="mem-wb-meta">#' + esc(mid) + ' · 重要度 ' + str(r["importance"]) +
+                        ' · 显著度 ' + str(r["prominence"]) + ' · 空间 ' + esc(r["space"]) + '</div>',
+                        unsafe_allow_html=True)
+            b1, b2, b3 = st.columns([1, 1, 2])
+            with b1:
+                if st.button("取消固定" if r["pinned"] else "固定", key="mem-pin-" + mid,
+                             use_container_width=True):
+                    e.pin_memory(mid, not r["pinned"])
+                    st.rerun()
+            with b2:
+                if st.button("恢复" if r["archived"] else "归档", key="mem-arch-" + mid,
+                             use_container_width=True):
+                    e.archive_memory(mid, not r["archived"])
+                    st.rerun()
+            with b3:
+                st.caption("固定优先；归档不出现在默认检索里。")
+            with st.form("mem-edit-" + mid):
+                new_text = st.text_area("改写这条记忆的正文", value=r["summary"], max_chars=400,
+                                        key="mem-text-" + mid, label_visibility="collapsed")
+                saved = st.form_submit_button("保存修改", use_container_width=True)
+            if saved:
+                try:
+                    e.edit_memory(mid, summary=new_text)
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    st.rerun()
 
 
 def _scene_timeline_panel(e: wc.WorldEngine, p: dict, loc_id: str) -> None:
@@ -3387,7 +3568,9 @@ def _connector():
         return None
     try:
         from llm_connector import make_connector, DEFAULT_BASE_URL, DEFAULT_MODEL
-        conn = make_connector(key, DEFAULT_BASE_URL, DEFAULT_MODEL)
+        base_url = (SS.get("base_url") or "").strip() or DEFAULT_BASE_URL
+        model = (SS.get("model") or "").strip() or DEFAULT_MODEL
+        conn = make_connector(key, base_url, model)
         return conn if getattr(conn, "available", False) else None
     except Exception:  # noqa: BLE001 - 在线失败一律回落离线
         return None
@@ -3562,4 +3745,18 @@ topbar()
 
 if SS.page in ("world", "scene") and SS.get("w") not in wc.WORLD_INDEX:
     SS.page = "hall"
-PAGES.get(SS.page, page_hall)()
+try:
+    PAGES.get(SS.page, page_hall)()
+except Exception as exc:  # noqa: BLE001 - 页面级错误不应把整本存档带走
+    traceback.print_exc()
+    st.markdown('<div class="err-card"><div class="err-k">RECOVERABLE ERROR / 可恢复错误</div>'
+                '<h3>这一页没能画出来。</h3>'
+                '<p>存档还在原处，事件流水没有被写坏。可以回到大厅换一页继续；'
+                '如果是某个世界的数据损坏，先在「我」里导出全部存档，再动手修。</p>'
+                '</div>', unsafe_allow_html=True)
+    st.caption("错误：" + str(exc))
+    with st.expander("技术细节（可复制给开发者）", expanded=False):
+        st.code(traceback.format_exc(), language="text")
+    if st.button("← 回到大厅", key="err-home"):
+        SS.page = "hall"
+        st.rerun()

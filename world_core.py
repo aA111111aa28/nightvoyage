@@ -287,6 +287,18 @@ def check_dc(text: str) -> int:
     return 10
 
 
+def check_mode(text: str) -> str:
+    """从行动里判断优势/劣势：同时出现按普通掷；只出现一侧才生效。"""
+    t = str(text or "")
+    adv = bool(re.search(r"(优势|有利|占优|把握很大)", t))
+    dis = bool(re.search(r"(劣势|不利|被压制|处于下风)", t))
+    if adv and not dis:
+        return "advantage"
+    if dis and not adv:
+        return "disadvantage"
+    return "normal"
+
+
 def check_brief(check: dict) -> str:
     """交给叙事模型的检定结果；只给结论，不给它改写结果的空间。"""
     line = ("【本回合检定结果（必须遵守，不得改写成败）】" + str(check.get("label") or "") +
@@ -294,6 +306,11 @@ def check_brief(check: dict) -> str:
             "=" + str(check.get("mod")) + "，合计 " + str(check.get("total")) +
             "，难度 " + str(check.get("dc")) + "，结果「" +
             ("成功" if check.get("ok") else "失败") + "」。")
+    mode = str(check.get("mode") or "normal")
+    if mode == "advantage":
+        line += "掷骰方式：优势（两次取高，骰面 " + "/".join(str(x) for x in check.get("rolls", [])) + "）。"
+    elif mode == "disadvantage":
+        line += "掷骰方式：劣势（两次取低，骰面 " + "/".join(str(x) for x in check.get("rolls", [])) + "）。"
     if check.get("nat20"):
         line += "掷出自然 20：格外顺遂，可以多给一层信息。"
     elif check.get("nat1"):
@@ -864,41 +881,48 @@ class WorldEngine:
         self._patch_player({"sheet": sheet})
         return sheet
 
-    def roll_check(self, user_text: str, rng=None) -> dict | None:
-        """按行动自动掷 D20：返回检定结果，并把失败/大成功的属性变化落盘。"""
-        stat = detect_check(user_text)
-        if not stat:
+    def roll_check(self, user_text: str, rng=None, mode: str | None = None,
+                   stat: str | None = None, dc: int | None = None) -> dict | None:
+        """按行动自动掷 D20：支持优势/劣势（两次取高/低）、指定属性与自定义难度。"""
+        chosen = stat if stat in ("体质", "理智", "声望") else detect_check(user_text)
+        if not chosen:
             return None
         rng = rng or random
-        dc = check_dc(user_text)
-        roll = int(rng.randint(1, 20))
-        mod = int(self.sheet().get(stat, 0) or 0)
+        use_mode = mode if mode in ("normal", "advantage", "disadvantage") else check_mode(user_text)
+        use_dc = check_dc(user_text) if dc is None else max(5, min(30, int(dc)))
+        rolls = [int(rng.randint(1, 20))]
+        if use_mode in ("advantage", "disadvantage"):
+            rolls.append(int(rng.randint(1, 20)))
+            roll = max(rolls) if use_mode == "advantage" else min(rolls)
+        else:
+            roll = rolls[0]
+        mod = int(self.sheet().get(chosen, 0) or 0)
         total = roll + mod
         nat20 = roll == 20
         nat1 = roll == 1
-        ok = total >= dc
+        ok = total >= use_dc
         if nat20:
             ok = True
         if nat1:
             ok = False
-        check = {"label": stat + "检定", "stat": stat, "modName": stat, "mod": mod,
-                 "dc": dc, "roll": roll, "total": total, "ok": ok,
-                 "nat20": nat20, "nat1": nat1}
+        check = {"label": chosen + "检定", "stat": chosen, "modName": chosen, "mod": mod,
+                 "dc": use_dc, "roll": roll, "rolls": rolls, "mode": use_mode,
+                 "total": total, "ok": ok, "nat20": nat20, "nat1": nat1}
         sheet = self.sheet()
         downed = bool(self.player_state().get("downed"))
         changed = False
         if not ok:
-            before = int(sheet.get(stat, 0) or 0)
-            sheet[stat] = max(0, before - 1)
-            if stat == "体质" and sheet[stat] <= 0:
+            before = int(sheet.get(chosen, 0) or 0)
+            sheet[chosen] = max(0, before - 1)
+            if chosen == "体质" and sheet[chosen] <= 0:
                 downed = True
             if nat1:
                 sheet["声望"] = max(0, int(sheet.get("声望", 0) or 0) - 1)
             changed = True
         elif nat20:
-            before = int(sheet.get(stat, 0) or 0)
-            sheet[stat] = min(10, before + 1)
-            changed = sheet[stat] != before
+            before = int(sheet.get(chosen, 0) or 0)
+            sheet[chosen] = min(10, before + 1)
+            changed = sheet[chosen] != before
         if changed or downed != bool(self.player_state().get("downed")):
             patch = {"sheet": sheet}
             if downed:
@@ -1045,6 +1069,69 @@ class WorldEngine:
             event_id=event_id, summary=summary,
             prominence=1.0, importance=_clamp(importance), relation_kind=REL,
         )
+
+    # ---------- 记忆工作台：编辑 / 固定 / 归档 ----------
+    def _memory_node(self, memory_id: str):
+        try:
+            return self.world.memory.get(memory_id)
+        except KeyError:
+            raise ValueError("找不到这条记忆。") from None
+
+    @staticmethod
+    def _memory_public(node) -> dict:
+        space = str(node.space_id or "")
+        return {
+            "id": node.id,
+            "summary": node.summary,
+            "tick": int(node.tick),
+            "pinned": bool(node.pinned),
+            "archived": bool(node.archived),
+            "importance": round(float(node.importance), 3),
+            "prominence": round(float(node.prominence), 3),
+            "space": space,
+            "loc": space.rsplit("/", 1)[-1] if space else "",
+            "kind": str(node.relation_kind or "memory"),
+            "event_id": node.event_id or "",
+        }
+
+    def memory_workbench(self, include_archived: bool = True) -> list[dict]:
+        """所有记忆（含归档），固定优先，再按回合倒序；默认不含墓碑。"""
+        out = []
+        for node in self.world.memory.all():
+            if node.is_tombstone:
+                continue
+            if node.archived and not include_archived:
+                continue
+            out.append(self._memory_public(node))
+        out.sort(key=lambda r: (not r["pinned"], -r["tick"], r["id"]))
+        return out
+
+    def edit_memory(self, memory_id: str, summary: str | None = None,
+                    importance: float | None = None) -> dict:
+        node = self._memory_node(memory_id)
+        if node.is_tombstone:
+            raise ValueError("已删除的记忆不能再编辑。")
+        if summary is not None and len(str(summary).strip()) > 400:
+            raise ValueError("记忆正文最多 400 字。")
+        node = self.world.memory.edit(memory_id, summary=summary, importance=importance)
+        self.save()
+        return self._memory_public(node)
+
+    def pin_memory(self, memory_id: str, pinned: bool = True) -> dict:
+        node = self._memory_node(memory_id)
+        if node.is_tombstone:
+            raise ValueError("已删除的记忆不能再固定。")
+        node = self.world.memory.set_flagged(memory_id, pinned=bool(pinned))
+        self.save()
+        return self._memory_public(node)
+
+    def archive_memory(self, memory_id: str, archived: bool = True) -> dict:
+        node = self._memory_node(memory_id)
+        if node.is_tombstone:
+            raise ValueError("已删除的记忆不能再归档。")
+        node = self.world.memory.set_flagged(memory_id, archived=bool(archived))
+        self.save()
+        return self._memory_public(node)
 
     # ---------- 叙事视角 ----------
     def pov(self) -> str:

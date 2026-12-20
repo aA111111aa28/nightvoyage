@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/code-MIT-2f6f5e?style=flat-square)](LICENSE)
 [![Docs: CC BY 4.0](https://img.shields.io/badge/docs-CC%20BY%204.0-c95942?style=flat-square)](LICENSE-DOCS)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-b08a4f?style=flat-square)](pyproject.toml)
-[![Tests: 159](https://img.shields.io/badge/tests-159%20passed-6fa98c?style=flat-square)](tests)
+[![Tests: 165](https://img.shields.io/badge/tests-165%20passed-6fa98c?style=flat-square)](tests)
 [![DSH Plugin](https://img.shields.io/badge/DSH-plugin-e4775e?style=flat-square)](dsh-plugin)
 [![GitHub](https://img.shields.io/badge/GitHub-aA111111aa28%2Fnightvoyage-2f2a24?style=flat-square&logo=github)](https://github.com/aA111111aa28/nightvoyage)
 [![Live Site](https://img.shields.io/badge/Pages-live-2f6f5e?style=flat-square&logo=githubpages)](https://aa111111aa28.github.io/nightvoyage/)
-[![Release](https://img.shields.io/badge/release-v1.0.6-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.6)
+[![Release](https://img.shields.io/badge/release-v1.0.7-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.7)
 
 > 这是「夜航」的开源版本：引擎、DSH 插件、桌面端、Android 端和网站全部放进同一个仓库，许可证是宽松的 MIT（代码）+ CC BY 4.0（文档与图片）。
 
@@ -53,7 +53,7 @@
 
 ![启动画面](docs/world/ui-check/32-exe-brand-splash.png)
 
-**空书架大厅（出厂状态，v1.0.6）**
+**空书架大厅（出厂状态）**
 
 ![世界大厅](docs/world/ui-check/42-v106-hall-empty.png)
 
@@ -61,7 +61,7 @@
 | --- | --- |
 | ![新手教程](docs/world/ui-check/28-tutorial.png) | ![说明书](docs/world/ui-check/29-manual.png) |
 
-| 场景主栏（v1.0.6） | 记忆页签（分数 / 权重 / 回合） |
+| 场景主栏 | 记忆页签（分数 / 权重 / 回合） |
 | --- | --- |
 | ![场景与地图](docs/world/ui-check/41-v106-scene.png) | ![记忆](docs/world/ui-check/38-v105-memory.png) |
 
@@ -73,7 +73,11 @@
 | --- | --- |
 | ![内容工坊 AI 帮写](docs/world/ui-check/34-forge-ai.png) | ![内容工坊导入预览](docs/world/ui-check/35-forge-import.png) |
 
-> 这些截图来自 Windows 独立窗口、浏览器源码版与 v1.0.5 / v1.0.6 验收。旧版内置世界的截图不在公开仓库里。
+| D20 优势检定 | 记忆工作台（固定 / 归档 / 改写） | 高对比界面 |
+| --- | --- | --- |
+| ![D20 优势检定](docs/world/ui-check/43-v107-dice-advantage.png) | ![记忆工作台](docs/world/ui-check/44-v107-memory-workbench.png) | ![高对比界面](docs/world/ui-check/45-v107-me-contrast.png) |
+
+> 这些截图来自 Windows 独立窗口、浏览器源码版与 v1.0.5–v1.0.7 验收。旧版内置世界的截图不在公开仓库里。
 
 ## 快速开始
 
@@ -122,17 +126,18 @@ python run_desktop.py
 ```
 
 - **不填 API Key 也能玩**：世界书、角色、D20 自动检定、事件、记忆、时线、离线旁白全部可用并落盘。
-- **D20 自动检定**：描述行动时引擎按关键词判定属性（体质 / 理智 / 声望），自动掷 d20 + 属性对抗难度（10 / 13 / 16），把点数、合计与成败写进场景里的骰子卡；失败扣对应属性，大失败再扣声望，属性归零可以休整恢复。
-- **场景主栏**：现场 / 记忆 / 时线 / 物品 / 模组五个页签；记忆卡显示检索分、关系权重、回合与地点，时线按事件倒序；地图与移动在「地图」浮层，角色面板、插件与重开在「详情」浮层。
+- **D20 自动检定**：描述行动时引擎按关键词判定属性（体质 / 理智 / 声望），自动掷 d20 + 属性对抗难度（10 / 13 / 16），把点数、合计与成败写进场景里的骰子卡；失败扣对应属性，大失败再扣声望，属性归零可以休整恢复。v1.0.7 起行动里写「优势 / 劣势」会自动掷两次取高 / 取低，骰子卡同时列出两次骰面；引擎 API 还支持指定属性与自定义难度（5–30）。
+- **场景主栏**：现场 / 记忆 / 时线 / 物品 / 模组五个页签；记忆卡显示检索分、关系权重、回合与地点，时线按事件倒序；地图与移动在「地图」浮层，角色面板、插件与重开在「详情」浮层。记忆页签下方的**记忆工作台**可以改写正文、固定（不衰减、绕过权重与分数门槛）或归档（默认不进检索、可恢复）。
 - **离线旁白回声**：离线时旁白会回引玩家行动里的关键词与当前模组，再拼地点氛围与 NPC 台词；场景右上角显示「在线 · 模型叙事」或「离线 · 本地规则」。
-- **场景可用性（v1.0.6）**：行动框与快捷句在 1440×900 首屏内；回合数随行动从 1 递增；队伍为空这类 info 级入场提示不再弹窗，只有角色卡跨世界、模组挂错书等 warn 级冲突才弹「入场检查」；聊天锚定在本回合玩家动作而不是被滚到底截断；占位符直接写明 Enter 提交。
+- **场景可用性**：行动框与快捷句在 1440×900 首屏内；回合数随行动从 1 递增；队伍为空这类 info 级入场提示不再弹窗，只有角色卡跨世界、模组挂错书等 warn 级冲突才弹「入场检查」；聊天锚定在本回合玩家动作而不是被滚到底截断；占位符直接写明 Enter 提交。
+- **v1.0.7 记忆与可访问性**：记忆工作台支持改写 / 固定 / 归档；记忆流水对同一 id 追加更新，从 `memories.jsonl` 重建能带回编辑、固定、归档与墓碑状态；「我」页的 INTERFACE 可切换奶油纸 / 高对比、标准 / 大号字、完整 / 减弱动效，偏好写入用户目录、重启后保留；模型 Base URL 与模型名在「高级 · 接口地址与模型」里配置；任何页面异常会显示可恢复错误卡，不再整页白屏。
 - **存档**：「我」页可导出全部存档（.zip）或打开本机 data 目录；新手教程可一键用示例世界《雾港纪事》开第一局。
-- **填 Key 才接在线模型**：在「我」页的 MODEL 一段填 OpenAI 兼容的 Base URL / Key / 模型；Key 只留在当前会话，不进入仓库，也不会被打包。
+- **填 Key 才接在线模型**：在「我」页的 MODEL 一段填 OpenAI 兼容的 Key，展开「高级 · 接口地址与模型」可改 Base URL 与模型名；Key 只留在当前会话或本机用户目录，不进入仓库，也不会被打包。
 - **内容工坊**：在「创作」页上传或粘贴剧本、设定集、模组（`.txt` / `.md` / `.json` / `.pdf`，上限 8 MB），本地规则会拆成「世界书 + 角色 + 规则书 + 模组」；也可以选一种类型、写一句构想让 AI 起一份草稿（没有 Key 时走离线模板）。解析结果先预览，可分别填入表单修改，也可勾选确认后一键发布整套跑团包。详见 [docs/CONTENT-FORGE.md](docs/CONTENT-FORGE.md)。
 - **出厂空书架**：世界书、角色卡、模组都由你在「创作」里写；新手教程里有一键示例《雾港纪事》可以照抄；也可以直接用内容工坊从现成团本开始。
 - **数据在哪里**：Windows 版在 exe 同目录的 `data/`；源码运行在仓库根目录的 `data/`。删掉某个世界的 `data/worlds/<id>/` 等于重置那个世界。
 
-- **下载 Windows 独立窗口版**：[NightVoyage-Worldbook-Windows-1.0.6.zip](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.6/NightVoyage-Worldbook-Windows-1.0.6.zip)（约 118 MB；解压后运行 `夜航世界书/夜航世界书.exe`，需要 WebView2 Runtime）。
+- **下载 Windows 独立窗口版**：[NightVoyage-Worldbook-Windows-1.0.7.zip](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.7/NightVoyage-Worldbook-Windows-1.0.7.zip)（约 119 MB；解压后运行 `夜航世界书/夜航世界书.exe`，需要 WebView2 Runtime）。
 
 打包 Windows exe 见 [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md)（PyInstaller onedir + pywebview；必须连 `_internal/` 一起分发）。
 
@@ -162,7 +167,7 @@ python run_desktop.py
 ```text
 .
 ├── src/spatial_memory/        # 通用空间记忆引擎（Python 包）
-├── tests/                     # 159 项 pytest 回归；示例世界只存在于 tests/sample_world_source.py
+├── tests/                     # 165 项 pytest 回归；示例世界只存在于 tests/sample_world_source.py
 ├── app_world.py               # 夜航·世界书 Streamlit 应用（世界书 / 场景 / 教程 / 说明书）
 ├── app.py                     # 早期记忆引擎测试面板
 ├── content_forge.py           # 内容工坊：导入剧本 / PDF / 模组，AI 帮写，四件套拆分
@@ -180,7 +185,7 @@ python run_desktop.py
 ## 测试与基准
 
 ```bash
-# 引擎 + 应用回归（159 项）
+# 引擎 + 应用回归（165 项）
 pip install -r requirements.txt
 pip install pytest
 pytest -q
@@ -192,9 +197,9 @@ node --test dsh-plugin/test/plugin.test.mjs
 python scripts/bench_100k.py --events 100000
 ```
 
-- 测试夹具：`tests/conftest.py` 会把 `tests/sample_world_source.py` 中保留的示例世界注入到 `test_world` / `test_community` / `test_humanizer`，所以产品仓库是空书架、回归测试仍覆盖多世界逻辑。
+- 测试夹具：`tests/conftest.py` 会把 `tests/sample_world_source.py` 中保留的示例世界注入到 `test_world` / `test_community` / `test_humanizer` / `test_d20` / `test_memory_workbench`，所以产品仓库是空书架、回归测试仍覆盖多世界逻辑。
 - 插件端到端：真实启动 `dsh-plugin/bridge.py`，覆盖写入、检索、权重不对称、墓碑、关闭重开、SQLite 损坏后的 JSONL 重建。
-- 当前工作副本：159 项 pytest 全绿；插件 4 项 node 测试全过。
+- 当前工作副本：165 项 pytest 全绿；插件 4 项 node 测试全过。
 
 ## 文档
 
@@ -202,7 +207,7 @@ python scripts/bench_100k.py --events 100000
 | --- | --- |
 | [docs/API.md](docs/API.md) | World / MemoryTree / RelationGraph / EventLog / SQLite 持久化 / 配置 |
 | [docs/ENGINE-MEMORY.md](docs/ENGINE-MEMORY.md) | 把长期记忆装进引擎的实测：6,370 → 190–440 tokens |
-| [docs/WORLDBOOK.md](docs/WORLDBOOK.md) | 世界书应用的页面、玩法、世界书六栏（含可选地图）、插件、存档与边界 |
+| [docs/WORLDBOOK.md](docs/WORLDBOOK.md) | 世界书应用的页面、玩法、世界书六栏（含可选地图）、插件、记忆工作台、界面偏好、存档与边界 |
 | [docs/CONTENT-FORGE.md](docs/CONTENT-FORGE.md) | 内容工坊：导入剧本 / PDF / JSON，AI 帮写，四件套预览与发布 |
 | [docs/API-KEY-CHECKLIST.md](docs/API-KEY-CHECKLIST.md) | 填 Key 的 30 秒自检清单与常见报错 |
 | [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md) | Windows 独立窗口 exe 打包与验收 |
