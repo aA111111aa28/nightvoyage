@@ -159,7 +159,7 @@ python run_desktop.py
 ### 4. 手机端（Android / GitHub Pages）
 
 - **在线体验**：[https://aa111111aa28.github.io/nightvoyage/](https://aa111111aa28.github.io/nightvoyage/)（仓库 Pages 工作流见 [.github/workflows/pages.yml](.github/workflows/pages.yml)）。网页版把世界和记忆存在浏览器 `localStorage`，不需要服务器。
-- **Android APK**：WebView 壳 + 同样的离线 SPA，**1.0.3 起为完整版**：世界书六栏与可选地图、角色、核心 D20 自动检定、场景记忆与时间线、模组（三幕推进）、七个可开关插件（物品栏 / 地图 / 角色面板 / 世界输入 / 时线 / 动态视觉 / 人味语感）、物品栏、世界设定、新手教程、说明书与本地存档全部离线可玩；支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。可直接下载已签名安装包 [NightVoyage-Worldbook-Android-1.0.3.apk](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.5/NightVoyage-Worldbook-Android-1.0.3.apk)（约 14 MB，Android 7.0+；同一把密钥签名，可直接覆盖升级 1.0.2）。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
+- **Android APK**：WebView 壳 + 同样的离线 SPA，**1.0.3 起为完整版**：世界书六栏与可选地图、角色、核心 D20 自动检定、场景记忆与时间线、模组（三幕推进）、七个可开关插件（物品栏 / 地图 / 角色面板 / 世界输入 / 时线 / 动态视觉 / 人味语感）、物品栏、世界设定、新手教程、说明书与本地存档全部离线可玩；支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。可直接下载已签名安装包 [NightVoyage-Worldbook-Android-1.0.3.apk](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.7/NightVoyage-Worldbook-Android-1.0.3.apk)（约 14 MB，Android 7.0+；同一把密钥签名，可直接覆盖升级 1.0.2）。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
 - **手机上玩**：不需要联网也能建世界、写模组、开关插件、掷 D20、看记忆与时间线；填模型 API Key 后解锁在线叙事。内容工坊（导入剧本/PDF 与 AI 帮写）目前只在桌面版，手机上用「创作」页手写世界书与模组。
 
 ## 仓库结构
