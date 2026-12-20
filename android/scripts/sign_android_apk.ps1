@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
   用你自己的签名密钥给「夜航·世界书」Android APK 签名并校验。
@@ -13,7 +13,7 @@
 #>
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string]$Keystore,
+  [string]$Keystore = "",
   [string]$Alias = "nightvoyage",
   [string]$InputApk = "",
   [string]$OutFile = "",
@@ -52,12 +52,19 @@ if (-not $JdkHome) {
 }
 $java = if ($JdkHome) { Join-Path $JdkHome "bin\java.exe" } else { "" }
 
+if (-not $Keystore -and -not $DryRun) {
+  Write-Host ""
+  Write-Host "请把密钥库文件拖进这个窗口（或输入完整路径），然后按回车：" -ForegroundColor Cyan
+  $entered = Read-Host
+  if ($entered) { $Keystore = $entered.Trim().Trim('"').Trim("'").Trim() }
+}
+
 $problems = @()
 if (-not (Test-Path -LiteralPath $InputApk)) { $problems += "输入 APK 不存在：$InputApk" }
 if (-not (Test-Path -LiteralPath $apksigner)) { $problems += "找不到 apksigner：$apksigner" }
 if (-not (Test-Path -LiteralPath $zipalign)) { $problems += "找不到 zipalign：$zipalign" }
 if (-not $java -or -not (Test-Path -LiteralPath $java)) { $problems += "找不到 JDK：请设置 JAVA_HOME 或传 -JdkHome <JDK目录>" }
-if (-not $DryRun -and -not (Test-Path -LiteralPath $Keystore)) { $problems += "密钥库不存在：$Keystore" }
+if (-not $DryRun -and -not $Keystore) { $problems += "还没有提供密钥库路径。" } elseif (-not $DryRun -and -not (Test-Path -LiteralPath $Keystore)) { $problems += "密钥库不存在：$Keystore" }
 if ($problems.Count -gt 0) {
   $problems | ForEach-Object { Write-Host ("[错误] " + $_) -ForegroundColor Red }
   exit 2

@@ -134,6 +134,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\scripts\sign_android
 `-Force` 覆盖已有输出、`-InputApk` / `-OutFile` 换输入输出、`-SdkRoot` / `-JdkHome` 指定工具链
 （默认取 `ANDROID_SDK_ROOT` / `JAVA_HOME`；本机未设置且存在 `E:\android-tools\sdk` 与 `E:\android-tools\jdk17` 时会自动回退）。口令经 `KS_PASS` / `KEY_PASS` 环境变量传给 apksigner，结束后清除，不写入磁盘。
 
+一键方式：直接双击项目根目录的 `一键签名安卓.bat`，脚本会提示把密钥库文件拖进窗口（或输入完整路径），再隐藏输入口令。
+
+> 维护者注意：`sign_android_apk.ps1` 含中文，必须保存为 **UTF-8 with BOM**。无 BOM 时 Windows PowerShell 5.1 会在第 72 行附近报解析错误（字符串缺少终止符），一键签名直接失败。改动脚本后先跑 `powershell -NoProfile -ExecutionPolicy Bypass -File android\scripts\sign_android_apk.ps1 -DryRun`，应输出 `[DryRun] 环境检查通过`。
+
 密钥库与口令一旦丢失，已发布应用将无法覆盖升级；也不要把密钥库、口令或 `.jks` 提交进仓库。
 
 ## 7. 已验证的状态（维护者构建）
