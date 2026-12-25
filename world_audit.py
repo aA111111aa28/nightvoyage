@@ -144,28 +144,48 @@ def _cap_locations(rows: list[dict[str, str]]) -> list[dict[str, str]]:
 
 
 def normalize_map(value: Any) -> dict[str, Any]:
-    """规范化可选地图：文字地图或内嵌图片 data URI；非法 / 空值返回空 dict。"""
+    """规范化可选地图：文字 / 内嵌图片 / 分层向量节点图；非法或空值返回空 dict。
+
+    图层保留给 world_map.py 使用（地形 / 气候 / 政区 / 路线 / 自定义），
+    与 text / image 可以共存：作者的手绘地图之外，再叠加引擎可读的节点图层。
+    """
     if not isinstance(value, dict):
         return {}
+    layers: list = []
+    raw_layers = value.get("layers")
+    if raw_layers:
+        try:
+            import world_map as wm
+            layers = wm.normalize_layers(raw_layers)
+        except Exception:
+            layers = []
     mode = str(value.get("mode") or "").strip().lower()
     if mode not in ("text", "image"):
         if value.get("image"):
             mode = "image"
         elif value.get("text"):
             mode = "text"
-        else:
-            return {}
     if mode == "text":
         text = _clean(value.get("text"), MAX_MAP_TEXT)
-        return {"mode": "text", "text": text} if text else {}
-    image = str(value.get("image") or "").strip()
-    if not image or len(image) > MAX_MAP_IMAGE_CHARS or not _MAP_IMAGE_RE.match(image):
-        return {}
-    out: dict[str, Any] = {"mode": "image", "image": image}
-    filename = re.sub(r"[\\/\x00-\x1f]", "", _clean(value.get("filename"), 80)).strip()
-    if filename:
-        out["filename"] = filename
-    return out
+        if not text:
+            return {"mode": "vector", "layers": layers} if layers else {}
+        out: dict[str, Any] = {"mode": "text", "text": text}
+        if layers:
+            out["layers"] = layers
+        return out
+    if mode == "image":
+        image = str(value.get("image") or "").strip()
+        if image and len(image) <= MAX_MAP_IMAGE_CHARS and _MAP_IMAGE_RE.match(image):
+            out = {"mode": "image", "image": image}
+            filename = re.sub(r"[\\/\x00-\x1f]", "", _clean(value.get("filename"), 80)).strip()
+            if filename:
+                out["filename"] = filename
+            if layers:
+                out["layers"] = layers
+            return out
+    if layers:
+        return {"mode": "vector", "layers": layers}
+    return {}
 
 
 def normalize_fields(raw: Any, fallback: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -202,6 +222,8 @@ def normalize_fields(raw: Any, fallback: dict[str, Any] | None = None) -> dict[s
         raw_map = fb.get("map")
     map_data = normalize_map(raw_map) or normalize_map(fb.get("map"))
 
+    raw_parent = src.get("dlc_parent") if "dlc_parent" in src else fb.get("dlc_parent")
+    dlc_parent = _clean(raw_parent, 60)
     return {
         "name": name,
         "background": background,
@@ -209,6 +231,7 @@ def normalize_fields(raw: Any, fallback: dict[str, Any] | None = None) -> dict[s
         "locations": locations,
         "legends": legends,
         "map": map_data,
+        "dlc_parent": dlc_parent,
     }
 
 
@@ -232,6 +255,7 @@ def prepare_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
             "locations": locations,
             "legends": legends,
             "map": src.get("map"),
+            "dlc_parent": src.get("dlc_parent"),
         }
     )
     return {
@@ -241,6 +265,7 @@ def prepare_draft(draft: dict[str, Any] | None) -> dict[str, Any]:
         "locations": fields["locations"],
         "legends": fields["legends"],
         "map": fields["map"],
+        "dlc_parent": fields.get("dlc_parent", ""),
         "locations_text": _clean(src.get("locations_text"), 1600),
         "legends_text": _clean(src.get("legends_text"), 2400),
         "rules_mode": rules_mode,
@@ -643,6 +668,7 @@ def audit_worldbook(draft: dict[str, Any] | None, ruleset_name: str = "", connec
             "locations": prepared["locations"].copy(),
             "legends": prepared["legends"].copy(),
             "map": prepared.get("map"),
+            "dlc_parent": prepared.get("dlc_parent"),
         }
     )
     raw_text = "\n".join(
@@ -729,6 +755,8 @@ def build_worldbook_payload(
     author: str = "",
     review: dict[str, Any] | None = None,
     seed: str = "",
+    dlc_parent: str = "",
+    scripts: list[Any] | None = None,
 ) -> dict[str, Any]:
     """把审阅后的五栏正文与可选地图组装成可发布、可进引擎的世界书 data。"""
     norm = normalize_fields(fields)
@@ -783,6 +811,11 @@ def build_worldbook_payload(
     }
     if custom_map:
         data["map"] = custom_map
+    parent = _clean(dlc_parent or norm.get("dlc_parent"), 60)
+    if parent:
+        data["dlc_parent"] = parent
+    if isinstance(scripts, list) and scripts:
+        data["scripts"] = scripts
     if rev is not None:
         data["review"] = {
             "engine": str(rev.get("engine") or "local"),

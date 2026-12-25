@@ -27,7 +27,7 @@
 Compress-Archive -Path 'dist\夜航世界书' -DestinationPath 'dist\夜航世界书-Windows.zip' -Force
 ```
 
-产物：`dist/夜航世界书/夜航世界书.exe`，必须连 `_internal/` 一起分发。当前维护者用 1.0.7 源码构建的单文件是 31,554,320 字节，整目录约 4,744 个文件 / 276,598,115 字节（约 263.8 MB）；打成 `NightVoyage-Worldbook-Windows-1.0.7.zip` 为 124,681,851 字节（约 118.9 MB；不同依赖版本会浮动）。
+产物：`dist/夜航世界书/夜航世界书.exe`，必须连 `_internal/` 一起分发。当前维护者用 2.0.0 源码构建的单文件是 31,554,320 字节，整目录 4,747 个文件 / 276,723,317 字节（约 263.9 MB）；打成 `NightVoyage-Worldbook-Windows-2.0.0.zip` 为 124,733,184 字节（SHA-256 `F4B835A8B1447BB328CBE2D97443CF461B06FE45B35979E8331CF48EA615C972`；不同依赖版本会浮动）。
 
 验收可用环境变量：`DND_PORT=8619` 换端口、`DND_NO_BROWSER=1` 只起本地服务不开窗、`DND_SMOKE_SECONDS=30` 自动关窗、`DND_SPLASH_MIN=6` 启动封面至少停留秒数（自动化冒烟用）。
 
@@ -36,7 +36,7 @@ Compress-Archive -Path 'dist\夜航世界书' -DestinationPath 'dist\夜航世�
 | 事项 | 做法 |
 | --- | --- |
 | 隐藏命令行黑窗 | `console=False` |
-| 把应用与引擎打进包 | `app_world.py`、`world_core.py`、`world_audit.py`、`guide_content.py`、`community.py`、`humanizer.py`、`llm_connector.py`、`local_settings.py`、`content_forge.py`、`src/`、`.streamlit/`。`app_world.py` 作为数据文件读入，PyInstaller 不会自动分析它 import 的本地模块，应用层本地模块必须逐一列进 `datas` |
+| 把应用与引擎打进包 | `app_world.py`、`world_core.py`、`world_audit.py`、`guide_content.py`、`community.py`、`humanizer.py`、`llm_connector.py`、`local_settings.py`、`content_forge.py`、`conversations.py`、`script_store.py`、`world_map.py`、`src/`、`.streamlit/`。`app_world.py` 作为数据文件读入，PyInstaller 不会自动分析它 import 的本地模块，应用层本地模块必须逐一列进 `datas`；v2 新增的 `conversations.py` / `script_store.py` / `world_map.py` 漏一个都会在启动时报 `ModuleNotFoundError` |
 | 场景图与封面随包 | `docs/world/art/ui`、`docs/world/art/cover` 整目录；运行时从 `_MEIPASS` 读 |
 | 浅色主题与说明书素材随包 | `static/` 整目录（`theme.css`、5 套 OFL 字体、8 张公有领域新艺术装饰图、`static/world/guide/` 手册配图与 PDF、`static/world/app.ico`、品牌封面 `cover.jpg` / `splash.jpg` / `emblem.png` / `icon.png` 与启动页 `splash.html`） |
 | Streamlit 静态资源与元数据 | `collect_all("streamlit")` + `copy_metadata("streamlit")`，否则 404 或起不来 |
@@ -51,14 +51,15 @@ Compress-Archive -Path 'dist\夜航世界书' -DestinationPath 'dist\夜航世�
 ## 四、验证清单（打包后必做）
 
 - [ ] 双击 exe，5~12 秒内出现「夜航 · 世界书」原生窗口：先显示「夜航 / Nightvoyage」启动封面，本地服务就绪后自动切到空书架大厅（没有浏览器地址栏 / 标签栏）。
-- [ ] 世界大厅显示空书架：WORLDS 00、LOCATIONS 0、MODULES 00、PLUGINS 07；下方有空书架引导卡。
-- [ ] 规则页只有「核心 D20」一套规则。
-- [ ] 新手教程页 7 步、进度 0/7，第 1 步提示图正常加载；「使用示例世界」可把《雾港纪事》填进创作页。
+- [ ] 世界大厅显示空书架：WORLDS 00、PLUGINS 08，导航 8 项（大厅/世界书/角色/对话/创作/新手教程/说明书/我）；下方有空书架引导卡。
+- [ ] 世界书详情右栏有「开启对话 / 剧本 / DLC 世界书 / 当前规则 / 角色库」，规则只展示「核心 D20」。
+- [ ] 新手教程页 7 步、进度 0/7，第 1 步提示图正常加载；第 3 步跳到对话页并预选对应主书。
 - [ ] 说明书页 12 章、配图与 PDF 下载按钮正常（`static/world/guide/夜航世界书-使用说明书.pdf`）。
-- [ ] 创作页内容工坊可展开：粘贴一段带「世界名 / 角色 / 规则书 / 模组」的文本 → 解析并预览 → 填表或勾选确认后一键发布整套跑团包；上传一个含文字层的 PDF 也能解析出内容。
-- [ ] 创作一本带文字 / 图片地图的世界书 → 审阅 → 发布 → 进场说一句话（离线也能出旁白）。
-- [ ] 进入场景后 exe 同目录出现 `data/worlds/<world>/{world.db,events.jsonl,memories.jsonl,scene.jsonl,plugins.json}`，`data/server.log` 无报错。
-- [ ] 关掉窗口再开，回合与记忆还在。
+- [ ] 创作页四类单框（世界书 / DLC 世界书 / 剧本 / 角色）：「拆成草稿」→ 预览六栏 → 修改 → 发布世界书成功；无 Key 时走本地拆分。
+- [ ] 世界书详情 → 开启对话：七步向导 → 生成「<世界名> 001」→ 场景显示 8 插件、时间（第 1 日 08:00 · 初秋）、五页签（现场/记忆/时线/物品/剧本）。
+- [ ] 场景执行一次行动：出现 D20 骰子卡与旁白、时间推进 10 分钟、记忆新增。
+- [ ] 进入场景后 exe 同目录出现 `data/worlds/<world>/...` 与 `data/conversations/<conv>/...`（world.db / events.jsonl / memories.jsonl / scene.jsonl / plugins.json / conversation.json），`data/server.log` 无报错。
+- [ ] 关掉窗口再开，对话、回合、时间与记忆还在。
 - [ ] 再次双击 exe 时弹出「已经在运行中」提示，不会起第二个服务。
 - [ ] 把整个 `夜航世界书/` 文件夹拷到另一台没装 Python 的 Windows 机器（有 WebView2），双击仍能跑。
 

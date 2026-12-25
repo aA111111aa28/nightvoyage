@@ -21,12 +21,15 @@ import streamlit.components.v1 as components
 
 import community as cm
 import content_forge as cf
+import conversations as cv
 import guide_content as guide
+import script_store as sm
 import world_audit as wa
 import world_core as wc
+import world_map as wm
 
 ROOT = Path(__file__).parent
-APP_VERSION = "1.0.7"
+APP_VERSION = "2.0.0"
 ART = ROOT / "docs" / "world" / "art"
 ART_UI = ART / "ui"
 
@@ -38,6 +41,8 @@ SS.setdefault("page", "hall")
 SS.setdefault("w", "")
 SS.setdefault("l", "gate")
 SS.setdefault("module", "")
+SS.setdefault("c", "")
+SS.setdefault("dlg_step", 1)
 SS.setdefault("engines", {})
 SS.setdefault("ui_theme", "cream")
 SS.setdefault("ui_font", "normal")
@@ -72,9 +77,8 @@ if not SS.get("_ui_loaded"):
     SS._ui_loaded = True
 
 NAV = [("hall", "世界大厅", "厅"), ("worlds", "世界书", "书"), ("chars", "角色", "角"),
-       ("rules", "规则", "规"), ("mods", "模组", "模"), ("plugins", "插件", "插"),
-       ("create", "创作", "创"), ("tutorial", "新手教程", "学"), ("manual", "说明书", "典"),
-       ("me", "我", "我")]
+       ("dialogue", "对话", "话"), ("create", "创作", "创"), ("tutorial", "新手教程", "学"),
+       ("manual", "说明书", "典"), ("me", "我", "我")]
 
 cm.register()
 
@@ -140,6 +144,8 @@ def go(page: str, **kw) -> None:
             st.query_params["w"] = kw["w"]
         if "l" in kw:
             st.query_params["l"] = kw["l"]
+        if "c" in kw:
+            st.query_params["c"] = kw["c"]
     except Exception:  # noqa: BLE001 - 老版本 Streamlit 没有 query_params
         pass
     st.rerun()
@@ -150,6 +156,29 @@ def engine(wid: str) -> wc.WorldEngine:
     if key not in SS.engines:
         SS.engines[key] = wc.WorldEngine(wid)
     return SS.engines[key]
+
+
+def conv_engine(cid: str) -> wc.WorldEngine:
+    """一场对话的独立引擎：自己的事件、记忆、场景与地图解锁。"""
+    key = "conv-" + cid
+    if key not in SS.engines:
+        SS.engines[key] = cv.engine_for(cid)
+    return SS.engines[key]
+
+
+def active_conversation() -> dict | None:
+    cid = str(SS.get("c") or "")
+    return cv.load_conversation(cid) if cid else None
+
+
+def _all_conversations() -> list[dict]:
+    return cv.list_conversations()
+
+
+def _forget_conversation(cid: str) -> None:
+    SS.engines.pop("conv-" + cid, None)
+    if SS.get("c") == cid:
+        SS.c = ""
 
 
 def profile() -> dict:
@@ -189,8 +218,8 @@ def _near(a: str, b: str, gap: int = 52) -> bool:
     return abs(ra - rb) + abs(ga - gb) + abs(ba - bb) < gap
 
 
-def npc_color(wid: str, name: str) -> str:
-    e = engine(wid)
+def npc_color(wid: str, name: str, e: wc.WorldEngine | None = None) -> str:
+    e = e or engine(wid)
     short = name.split("·")[0]
     base = "#b9a98c"
     used: list[str] = []
@@ -216,17 +245,18 @@ def npc_color(wid: str, name: str) -> str:
     return base
 
 
-def party_names(wid: str) -> set:
+def party_names(wid: str, e: wc.WorldEngine | None = None) -> set:
     names = {profile()["name"], "你"}
-    for c in engine(wid).party():
+    for c in (e or engine(wid)).party():
         names.add(c["name"])
     return names
 
 
-def known_speakers(wid: str) -> set:
-    out = {n["name"] for n in engine(wid).npcs()}
-    out |= {c["name"] for c in engine(wid).party()}
-    out |= party_names(wid)
+def known_speakers(wid: str, e: wc.WorldEngine | None = None) -> set:
+    eng = e or engine(wid)
+    out = {n["name"] for n in eng.npcs()}
+    out |= {c["name"] for c in eng.party()}
+    out |= party_names(wid, eng)
     return out
 
 
@@ -351,9 +381,7 @@ section[data-testid="stSidebar"] div[data-testid="stButton"]>button p::before{
 .st-key-rail-hall button p::before{content:"厅"}
 .st-key-rail-worlds button p::before{content:"书"}
 .st-key-rail-chars button p::before{content:"角"}
-.st-key-rail-rules button p::before{content:"规"}
-.st-key-rail-mods button p::before{content:"模"}
-.st-key-rail-plugins button p::before{content:"插"}
+.st-key-rail-dialogue button p::before{content:"话"}
 .st-key-rail-create button p::before{content:"创"}
 .st-key-rail-tutorial button p::before{content:"学"}
 .st-key-rail-manual button p::before{content:"典"}
@@ -801,6 +829,27 @@ div[data-testid="stPopoverBody"]:has(.wmap){max-width:600px!important;min-width:
 .err-card .err-k{font-family:var(--display);font-size:9.5px;letter-spacing:.2em;color:var(--coral2);text-transform:uppercase;margin-bottom:4px}
 .err-card h3{margin:.2rem 0 .5rem}
 .err-card p{font-family:var(--serif);color:var(--ink2);line-height:1.8;margin:0}
+
+/* ---------- v2.0: 对话 / 单框创作 / 剧本 / 分层地图 / 时间 ---------- */
+.dlg-card{border:1px solid var(--brass-soft);border-radius:14px;padding:14px 18px;background:rgba(255,253,247,.8);margin-bottom:10px}
+.dlg-card h3{margin:.1rem 0 .25rem;font-family:var(--display);font-size:1.25rem}
+.dlg-meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.dlg-step{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.dlg-step span{font-family:var(--display);font-size:9px;letter-spacing:.1em;padding:4px 9px;border-radius:999px;border:1px solid var(--brass-soft);color:var(--muted);background:rgba(255,252,244,.7)}
+.dlg-step span.on{border-color:var(--coral);color:var(--coral2);background:rgba(201,89,66,.08)}
+.dlg-step span.done{border-color:rgba(90,150,120,.4);color:#3E7A5C;background:rgba(156,201,179,.18)}
+.script-card{border:1px solid var(--brass-soft);border-radius:12px;padding:12px 15px;background:rgba(255,253,247,.74);margin-bottom:8px}
+.script-card .sc-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.script-card b{font-family:var(--display);font-size:1.12rem;color:var(--ink)}
+.script-card .sc-meta{font-family:var(--display);font-size:9px;letter-spacing:.1em;color:var(--muted)}
+.script-card .sc-pitch{font-family:var(--serif);color:var(--ink2);line-height:1.75;font-size:.9rem;margin-top:4px}
+.perm-line{font-family:var(--display);font-size:9.5px;letter-spacing:.06em;color:var(--muted);margin-top:6px}
+.time-strip{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.time-chip{font-family:var(--display);font-size:9.5px;letter-spacing:.08em;border:1px solid var(--brass-soft);border-radius:999px;padding:3px 10px;background:rgba(255,252,244,.75);color:var(--ink2)}
+.map-layers{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+.map-legend{display:flex;gap:10px;flex-wrap:wrap;font-family:var(--display);font-size:9px;letter-spacing:.06em;color:var(--muted);margin-top:4px}
+.map-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.locked{opacity:.38}
 @media (max-width:900px){.hero{padding:30px 26px 28px}.hero-grid{grid-template-columns:1fr;gap:22px}.startgrid{grid-template-columns:1fr}}
 </style>"""
 
@@ -858,7 +907,9 @@ def sidebar_nav() -> None:
         st.markdown('<div class="rail-brand">夜航</div>', unsafe_allow_html=True)
         for key, label, glyph in NAV:
             on = active_page == key
-            if active_page in ("world", "scene") and key == "worlds":
+            if active_page == "world" and key == "worlds":
+                on = True
+            if active_page in ("scene", "dialogue") and key == "dialogue":
                 on = True
             if st.button(label, key="rail-" + key,
                          type="primary" if on else "tertiary",
@@ -869,11 +920,17 @@ def sidebar_nav() -> None:
 def topbar() -> None:
     page = SS.page
     label = next((l for k, l, _ in NAV if k == page), "世界书")
-    if page in ("world", "scene"):
+    if page == "world":
         label = "世界书"
+    if page == "scene":
+        label = "对话"
     world_name = ""
-    if page in ("world", "scene", "mods") and SS.get("w") in wc.WORLD_INDEX:
+    if page == "world" and SS.get("w") in wc.WORLD_INDEX:
         world_name = " / " + wc.WORLD_INDEX[SS.w]["name"]
+    if page in ("scene", "dialogue") and SS.get("c"):
+        _rec = cv.load_conversation(SS.c)
+        if _rec:
+            world_name = " / " + str(_rec.get("title") or _rec.get("main_name") or "")
     bits = []
     if wc.WORLDS:
         bits.append("WORLDS " + str(len(wc.WORLDS)).zfill(2))
@@ -973,7 +1030,7 @@ def page_hall() -> None:
             '</div><div class="hero-spec">'
             '<div class="hr-row"><span>WORLDS / 世界</span><b>' + str(len(wc.WORLDS)).zfill(2) + '</b></div>'
             '<div class="hr-row"><span>LOCATIONS / 地点</span><b>' + str(sum(_location_count(w) for w in wc.WORLDS)) + '</b></div>'
-            '<div class="hr-row"><span>MODULES / 模组</span><b>' + str(len(wc.MODULES)).zfill(2) + '</b></div>'
+            '<div class="hr-row"><span>SCRIPTS / 剧本</span><b>' + str(len(sm.all_scripts())).zfill(2) + '</b></div>'
             '<div class="hr-row"><span>PLUGINS / 插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + '</b></div>'
             '<div class="hr-row"><span>ENGINE / 引擎</span><b>v' + APP_VERSION + '</b></div>'
             '<div class="hr-note">先挑世界，再挑身份。每一本都从第一页开始，你写下的每一句，都会留在书脊里。</div>'
@@ -1019,8 +1076,8 @@ def page_hall() -> None:
                     if st.button("角色", key="ch-" + w["id"], use_container_width=True):
                         go("chars", w=w["id"])
                 with b4:
-                    if st.button("模组", key="mod-" + w["id"], use_container_width=True):
-                        go("mods", w=w["id"])
+                    if st.button("对话", key="dlg-" + w["id"], use_container_width=True):
+                        go("dialogue", w=w["id"])
         with c2:
             section("SYSTEM / 当前配置")
             p = profile()
@@ -1030,7 +1087,7 @@ def page_hall() -> None:
                         '<div class="row"><span>规则书</span><b>' + esc(next((r["name"] for r in wc.RULESETS if r["id"] == p["ruleset"]), "核心 D20")) + '</b></div>'
                         '<div class="row"><span>世界</span><b>' + str(len(wc.WORLDS)).zfill(2) + '</b></div>'
                         '<div class="row"><span>地点</span><b>' + str(sum(_location_count(w) for w in wc.WORLDS)) + '</b></div>'
-                        '<div class="row"><span>模组</span><b>' + str(len(wc.MODULES)) + '</b></div>'
+                        '<div class="row"><span>剧本</span><b>' + str(len(sm.all_scripts())) + '</b></div>'
                         '<div class="row"><span>插件</span><b>' + str(len(wc.PLUGINS)).zfill(2) + ' 官方</b></div>'
                         '<div class="row"><span>引擎</span><b>v' + APP_VERSION + '</b></div>'
                         '</div>', unsafe_allow_html=True)
@@ -1039,7 +1096,7 @@ def page_hall() -> None:
                 go("chars")
 
     section("PLUGINS / 官方 " + str(len(wc.PLUGINS)) + " 件")
-    st.markdown('<div class="sub" style="margin:-4px 0 8px">插件不是装饰。它们把人物卡、背包、地图、时线和记忆检索真正接进场景：装上一件，它就跟着存档走；关掉一件，它立刻从桌上消失。下面这些全部随引擎出厂。</div>',
+    st.markdown('<div class="sub" style="margin:-4px 0 8px">8 件插件随引擎出厂，在场景或世界书的设置里逐项开关：地图、时间、物品栏、角色面板、记忆、关系、模型与叙事。它们不占独立页面，只在需要时出现。</div>',
                 unsafe_allow_html=True)
     cols = st.columns(2)
     for i, pl in enumerate(wc.PLUGINS):
@@ -1098,8 +1155,8 @@ def page_worlds() -> None:
                 if st.button("打开世界书 →", key="plaza-" + w["id"], use_container_width=True):
                     go("world", w=w["id"])
             with b2:
-                if st.button("直接进场", key="enter-" + w["id"], use_container_width=True):
-                    go("scene", w=w["id"], l=w["locations"][0]["id"])
+                if st.button("开启对话", key="enter-" + w["id"], use_container_width=True):
+                    go("dialogue", w=w["id"])
         st.markdown('<hr>', unsafe_allow_html=True)
 
 
@@ -1133,7 +1190,7 @@ def page_world() -> None:
     with left:
         _bg = str(w.get("background") or "").strip()
         _rules = book.get("rules") or []
-        _map_html = _custom_map_html(w.get("map"))
+        _map_html = _custom_map_html(w.get("map")) or "vector"
         _tab_defs: list[tuple[str, str]] = []
         if _bg:
             _tab_defs.append(("background", "背景"))
@@ -1144,8 +1201,7 @@ def page_world() -> None:
         if book.get("factions"):
             _tab_defs.append(("factions", "势力"))
         _tab_defs.append(("locations", "地点"))
-        if _map_html:
-            _tab_defs.append(("map", "地图"))
+        _tab_defs.append(("map", "地图"))
         if _rules or w.get("ruleset") or w.get("custom"):
             _tab_defs.append(("rules", "规矩"))
         if book.get("rumors"):
@@ -1190,7 +1246,7 @@ def page_world() -> None:
                             unsafe_allow_html=True)
         if "map" in _tabmap:
             with _tabmap["map"]:
-                st.markdown(_map_html, unsafe_allow_html=True)
+                _world_map_widget(wid, w)
         if "rules" in _tabmap:
             with _tabmap["rules"]:
                 _rset = next((r for r in wc.RULESETS if r["id"] == (w.get("ruleset") or "")), None)
@@ -1238,66 +1294,58 @@ def page_world() -> None:
                             unsafe_allow_html=True)
 
     with right:
-        section("ENTER / 进场")
+        section("DIALOGUE / 开启一场对话")
         st.markdown('<div class="sub" style="color:var(--muted);font-size:.82rem;margin-bottom:6px">'
-                    '选一个地点开始这一回合。</div>', unsafe_allow_html=True)
-        _enter_locs = wc.locations_without_placeholder(w)
-        if _enter_locs:
-            for loc in _enter_locs:
-                if st.button("→ " + loc["name"], key="loc-" + wid + "-" + str(loc["id"]), use_container_width=True):
-                    go("scene", w=wid, l=loc["id"])
+                    '对话会先选这本书的剧本、DLC、出场人物与叙述视角，再进入场景。'
+                    '每场对话有自己独立的事件、记忆与地图解锁。</div>', unsafe_allow_html=True)
+        if st.button("开启一场对话 →", key="world-dialogue-" + wid, type="primary", use_container_width=True):
+            go("dialogue", w=wid)
+        _wconvs = [x for x in _all_conversations() if x.get("main_world") == wid]
+        if _wconvs:
+            st.caption("这本书已经有 " + str(len(_wconvs)) + " 场对话；到「对话」页可以继续或删除。")
+
+        section("SCRIPTS / 剧本")
+        _scripts = sm.scripts_for(wid)
+        if _scripts:
+            for _sc in _scripts:
+                _perms = sm.normalize_permissions(_sc.get("permissions"))
+                _ptxt = " · ".join(k for k, _n, _d in sm.PERMISSION_LABELS if _perms.get(k))
+                st.markdown('<div class="script-card"><div class="sc-top"><b>《' + esc(_sc.get("title", "")) +
+                            '》</b><span class="sc-meta">' + esc(" · ".join(x for x in [_sc.get("level", ""), _sc.get("players", ""), _sc.get("length", "")] if x)) +
+                            '</span></div><div class="sc-pitch">' + esc(_sc.get("pitch", "")) + '</div>' +
+                            '<div class="perm-line">' + esc(_ptxt or "全部收窄") + '</div></div>', unsafe_allow_html=True)
         else:
-            st.markdown('<div class="sub" style="color:var(--muted);font-size:.8rem;margin-bottom:6px">'
-                        '地点还没写。走进去，第一回合由叙事先定下这里的地名。</div>', unsafe_allow_html=True)
-            for loc in w.get("locations") or []:
-                if st.button("→ 从这里开始（未名之地）", key="loc-" + wid + "-" + str(loc["id"]),
-                             use_container_width=True):
-                    go("scene", w=wid, l=loc["id"])
-        if st.button("＋ 往世界里加一个角色", use_container_width=True):
-            SS.page = "chars"
-            st.rerun()
+            st.markdown('<div class="sub" style="color:var(--muted);font-size:.82rem;margin-bottom:6px">'
+                        '这本书还没有剧本。没有剧本也能开对话，只是叙事会更自由。</div>', unsafe_allow_html=True)
+        with st.expander("＋ 写一个剧本", expanded=bool(SS.get("scr_open_" + wid))):
+            _script_studio(wid, w)
+
+        section("DLC / 世界书补丁")
+        _dlcs = cv.dlc_worlds_for(wid)
+        if _dlcs:
+            for _d in _dlcs:
+                _dtitle = _d.get("name", "DLC")
+                if st.button("翻开 DLC · " + _dtitle, key="dlc-open-" + wid + "-" + str(_d.get("id")), use_container_width=True):
+                    go("world", w=_d.get("id"))
+        else:
+            st.markdown('<div class="sub" style="color:var(--muted);font-size:.82rem;margin-bottom:6px">'
+                        'DLC 是一本增量补丁世界书：只追加新地点、新人物、新规则，不重写主书。</div>', unsafe_allow_html=True)
+        if st.button("＋ 写一本 DLC 世界书", key="world-dlc-new-" + wid, use_container_width=True):
+            SS.kind = "worldbook"
+            SS.wb_dlc_parent = wid
+            go("create", kind="worldbook", wb_dlc_parent=wid)
 
         section("RULESET / 规则")
         _cur_rid = str(w.get("ruleset") or profile().get("ruleset") or "")
         cur = next((r for r in wc.RULESETS if r["id"] == _cur_rid), wc.RULESETS[0])
         _rk = ("本世界书套用 · " if w.get("ruleset") else "当前规则书 · ")
         st.markdown('<div class="card" style="padding:12px"><div class="kicker">' + esc(_rk + cur["name"]) + '</div>'
-                    '<div class="sub" style="font-size:.8rem;margin-top:4px">' + esc(cur["desc"]) + '</div></div>',
+                    '<div class="sub" style="font-size:.8rem;margin-top:4px">' + esc(cur["desc"]) + '</div>'
+                    '<div class="sub" style="font-size:.78rem;margin-top:6px">规则只决定怎么判定成败；'
+                    '世界自己的魔法浓度与法则写在上面「规则」里。</div></div>',
                     unsafe_allow_html=True)
-        if st.button("查看规则书 →", use_container_width=True):
-            go("rules")
-
-        section("MODULES / 模组")
-        mods = [m for m in wc.MODULES if m["world"] == wid]
-        st.markdown('<div class="sub" style="color:var(--muted);font-size:.82rem;margin-bottom:8px">'
-                    '这本世界有 ' + str(len(mods)) + ' 个已经搭好骨架的剧本。选一个，DM 会顺着三幕推。</div>',
-                    unsafe_allow_html=True)
-        for m in mods[:2]:
-            st.markdown('<div class="fact" style="margin-bottom:6px"><b>' + esc(m["title"]) + '</b>'
-                        '<div class="why">' + esc(m["pitch"]) + '</div></div>', unsafe_allow_html=True)
-        if st.button("模组 · 看这本世界的剧本 →", key="world-mods-" + wid, use_container_width=True):
-            go("mods", w=wid)
-
-        section("CREATE / 在这里写一个角色")
-        _jm = [x["id"] for x in wc.JOIN_MODES]
-        with st.form("newcard"):
-            name = st.text_input("名字", max_chars=12, key="nc-name")
-            role = st.text_input("身份", value="旅人", max_chars=12, key="nc-role")
-            quote = st.text_input("一句话", max_chars=40, key="nc-quote")
-            jm = st.radio("这个角色由谁控制？", _jm,
-                          format_func=lambda x: next(y["name"] for y in wc.JOIN_MODES if y["id"] == x),
-                          horizontal=True, key="nc-join")
-            st.caption(next(y["desc"] for y in wc.JOIN_MODES if y["id"] == jm))
-            ok = st.form_submit_button("写进这本世界")
-        if ok and name.strip():
-            e = engine(wid)
-            card = e.create_character({"name": name.strip(), "role": role.strip() or "旅人",
-                                       "greeting": quote.strip() or "（向你点了点头）",
-                                       "quote": quote.strip()}, join_mode=jm)
-            SS["just_added"] = card["name"] + " · " + next(y["name"] for y in wc.JOIN_MODES if y["id"] == jm)
-            st.rerun()
-        if SS.get("just_added"):
-            st.success("已写进世界：" + SS.pop("just_added"))
+        if st.button("去看角色库 →", key="world-chars-" + wid, use_container_width=True):
+            go("chars", w=wid)
 
 
 
@@ -2257,321 +2305,402 @@ def _forge_ui(current_kind: str, author: str) -> None:
                             st.error(str(exc))
 
 
+_V2_CREATE_KINDS = [("worldbook", "世界书"), ("dlc", "DLC 世界书"), ("script", "剧本"),
+                    ("character", "角色")]
+_V2_CREATE_HINTS = {
+    "worldbook": "写一本主世界书。把设定、规则、地点、传说混在一段里也可以，点「拆成草稿」后会被整理成可逐栏修改的草稿；地图可以先留空，引擎会按地点生成多层地图。",
+    "dlc": "DLC 世界书是对一本主世界书的增量补丁：只写新增的地点、传说、规则或人物。发布时选好父世界书，主书同名内容优先，DLC 只补缺口。",
+    "script": "剧本必须挂在一本世界书下。写清梗概、三幕、钩子与报酬；发布时可以决定玩家能否自定义开局、自建人物、选 DLC 剧本或切换叙述视角。",
+    "character": "写一句人物构想，或者贴一张角色卡。拆成草稿后可以改名字、身份、一句话、三项属性、装备与颜色。",
+}
+
+
+def _v2_main_worlds() -> list[dict]:
+    return [w for w in wc.WORLDS if not w.get("dlc_parent")]
+
+
+def _v2_parse_draft(kind: str, text: str) -> dict:
+    res = cf.ai_forge(text, _connector())
+    bundle = res.get("bundle") or {}
+    engine = str(res.get("engine") or "local")
+    note = str(res.get("note") or "")
+    if kind in ("worldbook", "dlc"):
+        fields = wa.normalize_fields(bundle.get("worldbook") or {})
+        if not str(fields.get("name") or "").strip():
+            fields["name"] = "导入的世界"
+        if not str(fields.get("background") or "").strip():
+            fields["background"] = "这本书的第一页还是空白；可以先写下一句背景。"
+        return {"kind": kind, "fields": fields, "engine": engine, "note": note}
+    if kind == "script":
+        mod = cf.normalize_module(bundle.get("module") or {}) or {}
+        lines = [x.strip() for x in text.splitlines() if x.strip()]
+        if not mod.get("title"):
+            mod = {
+                "title": (lines[0][:40] if lines else "未命名剧本"),
+                "pitch": " ".join(lines[1:]) if len(lines) > 1 else (lines[0] if lines else ""),
+                "level": "1–3 级", "players": "1–4 人", "length": "2 次聚会",
+                "scenes": (lines[1:4] if len(lines) > 1 else [text]),
+                "hooks": [], "reward": "一段没人记得的往事。",
+            }
+        fields = {
+            "title": str(mod.get("title") or ""),
+            "pitch": str(mod.get("pitch") or ""),
+            "scenes": list(mod.get("scenes") or []),
+            "hooks": list(mod.get("hooks") or []),
+            "reward": str(mod.get("reward") or "一段没人记得的往事。"),
+            "level": str(mod.get("level") or "1–3 级"),
+            "players": str(mod.get("players") or "1–4 人"),
+            "length": str(mod.get("length") or "2 次聚会"),
+            "permissions": dict(sm.DEFAULT_PERMISSIONS),
+            "dlc_worlds": [],
+            "ai_check": {},
+        }
+        return {"kind": "script", "fields": fields, "engine": engine, "note": note}
+    chars = bundle.get("characters") or []
+    ch = cf.normalize_character(chars[0]) if chars else None
+    if not ch:
+        first = next((x.strip() for x in text.splitlines() if x.strip()), "旅人")
+        ch = {
+            "name": first[:12] or "旅人",
+            "role": "旅人",
+            "line": first[:40],
+            "stats": {"体质": 6, "理智": 6, "声望": 4},
+            "gear": [],
+        }
+    return {"kind": "character", "fields": ch, "engine": engine, "note": note}
+
+
+def _v2_publish_world(fields: dict, author: str, dlc_parent: str = "") -> tuple[dict, str]:
+    draft = wa.prepare_draft(dict(fields or {}, dlc_parent=dlc_parent))
+    if not str(draft.get("name") or "").strip() or not str(draft.get("background") or "").strip():
+        raise cf.ForgeError("世界书至少要有名称和背景。")
+    if dlc_parent:
+        review = {"engine": "local", "flagged": False, "issues": [], "fields": draft, "changed": False}
+    else:
+        review = wa.audit_worldbook(draft, ruleset_name="", connector=_connector())
+        draft = wa.normalize_fields(review.get("fields") or draft, fallback=draft)
+    payload = wa.build_worldbook_payload(draft, rules_mode="custom", ruleset_id="",
+                                         author=author, review=review,
+                                         seed=str(draft.get("name") or ""), dlc_parent=dlc_parent)
+    item = cm.publish("worldbook", str(draft.get("name") or "未命名世界"), author, payload)
+    wid = str((item.get("data") or {}).get("id") or item.get("id") or "")
+    return item, wid
+
+
+def _v2_script_check(data: dict, connector, use_ai: bool) -> dict:
+    issues: list[dict] = []
+    if not str(data.get("title") or "").strip():
+        issues.append({"title": "缺标题", "detail": "剧本没有名字，玩家在对话创建页认不出它。", "fix": "补一个 40 字内的标题。"})
+    if not data.get("scenes"):
+        issues.append({"title": "还没有三幕", "detail": "没有场景的剧本无法按幕推进。", "fix": "至少写三幕，每幕一行。"})
+    if not data.get("hooks"):
+        issues.append({"title": "没有钩子", "detail": "玩家不知道该从哪里进入故事。", "fix": "补 1–3 条能直接开场的钩子。"})
+    if use_ai and connector is not None and getattr(connector, "available", False):
+        try:
+            from llm_connector import extract_json_block
+            payload = json.dumps(data, ensure_ascii=False)[:5000]
+            reply = connector.chat([
+                {"role": "system",
+                 "content": "你是夜航的剧本校对。检查这份 JSON 剧本是否有缺失、矛盾或会让开局卡住的地方。只输出 JSON：{\"issues\":[{\"title\":\"\",\"detail\":\"\",\"fix\":\"\"}]}，最多 6 条；没问题就空数组。"},
+                {"role": "user", "content": payload},
+            ], temperature=0.2, max_tokens=700)
+            obj = extract_json_block(reply)
+            for it in (obj.get("issues") if isinstance(obj, dict) else []) or []:
+                if isinstance(it, dict) and it.get("title"):
+                    issues.append({"title": str(it.get("title")), "detail": str(it.get("detail")),
+                                   "fix": str(it.get("fix"))})
+            return {"engine": "ai", "issues": issues[:8], "checked_at": time.strftime("%Y-%m-%d %H:%M")}
+        except Exception as exc:  # noqa: BLE001 - 校验失败不拦发布
+            issues.append({"title": "AI 校验没跑完", "detail": str(exc)[:120], "fix": "可以继续保存，稍后手动检查。"})
+    return {"engine": "local", "issues": issues[:8], "checked_at": time.strftime("%Y-%m-%d %H:%M")}
+
+
 def page_create() -> None:
-    section("COMMUNITY STUDIO / 创作")
+    section("CREATION STUDIO / 创作")
     st.markdown('<div class="sub" style="color:var(--muted);font-size:.86rem;margin-bottom:10px">'
-                '把你写的东西挂到广场上。世界书、角色、规则、模组发布后立刻能选；插件是提示词型的，'
-                '由用户装进自己的世界。所有内容只存在本机 data/community/items.json。</div>',
+                '这里只写四样东西：主世界书、DLC 世界书、剧本、角色。规则是世界书里的条目；'
+                '写一大段也可以，先拆成草稿，再逐栏修改、保存。所有内容只存在本机。</div>',
                 unsafe_allow_html=True)
     _flash()
     author = profile()["name"]
-    kinds = [("worldbook", "世界书"), ("character", "角色"), ("ruleset", "规则"),
-             ("module", "模组"), ("plugin", "插件")]
+
+    # 教程把示例写进 wb_* 状态时，转成 v2 草稿，避免旧入口失效。
+    if SS.pop("_tutorial_wb_seed", False):
+        g = guide.EXAMPLE_WORLD
+        SS["crt_draft"] = {
+            "kind": "worldbook", "engine": "local", "note": "已填进示例世界，可以直接改，也可以点「发布世界书」。",
+            "fields": wa.normalize_fields({
+                "name": g.get("name"), "background": g.get("background"),
+                "rules": g.get("rules"), "locations": g.get("locations"),
+                "legends": g.get("legends"),
+                "map": {"mode": "text", "text": g.get("map_text", "")},
+            }),
+        }
+        SS["crt_nonce"] = int(SS.get("crt_nonce") or 0) + 1
+        SS["kind"] = "worldbook"
+
+    kinds = _V2_CREATE_KINDS
     keys = [k for k, _ in kinds]
     labels = [v for _, v in kinds]
     want = SS.get("kind", "worldbook")
     idx = keys.index(want) if want in keys else 0
-    picked = st.radio("发布类型", labels, index=idx, horizontal=True,
-                      label_visibility="collapsed")
+    picked = st.radio("创作类型", labels, index=idx, horizontal=True, label_visibility="collapsed")
     kind = keys[labels.index(picked)]
     SS.kind = kind
-    _kind_hints = {
-        "worldbook": "世界书只写世界观：背景、规则、地点、传说，可附一张可选的地图。角色、模组、规则书与插件另开一页。",
-        "character": "角色卡是玩家扮演的起手式：属性、装备与一句话。发布后出现在「角色」页，选中时会写进存档。",
-        "ruleset": "规则书决定怎么判定成败（掷骰、难度、后果）。它不写世界观；世界书可以套用它。",
-        "module": "模组依附一本世界书，只在那本世界里生效。写清动机、三幕、钩子与报酬，不要把世界观重写一遍。",
-        "plugin": "插件只给 DM 加一段提示词，不执行代码、不改存档。装进世界后才生效。",
-    }
     st.markdown('<div class="card" style="padding:9px 14px;margin:2px 0 8px"><div class="sub" style="font-size:.84rem">' +
-                _kind_hints.get(kind, "") + '</div></div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub" style="font-size:.76rem;margin:2px 0 10px">作者：' +
-                esc(author) + ' · 发布即公开在本机广场，可随时删除。</div>', unsafe_allow_html=True)
+                _V2_CREATE_HINTS.get(kind, "") + '</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub" style="font-size:.76rem;margin:2px 0 10px">作者：' + esc(author) +
+                ' · 发布即公开在本机广场，可随时删除。</div>', unsafe_allow_html=True)
 
-    if kind == "module" and not wc.WORLDS:
-        st.markdown('<div class="emptybig"><div class="kicker">MODULE STUDIO / 先有世界，再有模组</div>'
-                    '<h2>模组需要依附一本世界书。</h2>'
-                    '<p class="lead">先写一本世界书，再回来给它写一段三幕故事线。'
-                    '也可以先把发布类型切到「世界书」。</p></div>', unsafe_allow_html=True)
-        if st.button("去写世界书 →", key="module-create-world", type="primary"):
-            SS.kind = "worldbook"
-            go("create")
-        return
+    parent = ""
+    if kind == "dlc":
+        mains = _v2_main_worlds()
+        if not mains:
+            st.markdown('<div class="emptybig"><div class="kicker">DLC / 先有主世界书</div>'
+                        '<h2>先写一本主世界书。</h2><p class="lead">DLC 世界书只能给已有主书补充内容；'
+                        '先切换到「世界书」写一本，再回来做 DLC。</p></div>', unsafe_allow_html=True)
+            return
+        ids = [w["id"] for w in mains]
+        if SS.get("crt_dlc_parent") not in ids:
+            SS["crt_dlc_parent"] = SS.get("w") if SS.get("w") in ids else ids[0]
+        parent = st.selectbox("父世界书（主书）", ids, key="crt_dlc_parent",
+                              format_func=lambda x: wc.WORLD_INDEX.get(x, {}).get("name", x))
+    elif kind == "script":
+        all_ids = [w["id"] for w in wc.WORLDS]
+        if not all_ids:
+            st.markdown('<div class="emptybig"><div class="kicker">SCRIPT / 先有世界</div>'
+                        '<h2>剧本需要依附一本世界书。</h2><p class="lead">先发布一本主世界书，再回来给它写三幕剧本。</p></div>',
+                        unsafe_allow_html=True)
+            return
+        if SS.get("crt_script_parent") not in all_ids:
+            SS["crt_script_parent"] = SS.get("w") if SS.get("w") in all_ids else all_ids[0]
+        parent = st.selectbox("挂在哪本世界书下", all_ids, key="crt_script_parent",
+                              format_func=lambda x: wc.WORLD_INDEX.get(x, {}).get("name", x))
 
-    if kind == "worldbook":
-        _wb_ensure_state()
-        _wb_note = SS.pop("_wb_organize_note", "")
-        if _wb_note:
-            st.info(_wb_note)
-        st.markdown('<div class="card" style="padding:14px 18px">'
-                    '<div class="kicker">一本世界书只写世界观</div>'
-                    '<div class="sub" style="margin-top:5px;line-height:1.85">'
-                    '世界书回答「这是个什么地方」：背景、规则、地点、传说，还可附上一张可选的地图。角色卡、模组、规则书与插件是另挂的层，'
-                    '请到上面的「发布类型」切换过去写。全部写完后点「我写完了」，我会通读一遍并帮你把混写的资料拆进对应栏位（地图保持原样）。</div></div>',
-                    unsafe_allow_html=True)
-
-        st.markdown('<div class="kicker" style="margin-top:4px">01 · 世界书名称（必填）</div>', unsafe_allow_html=True)
-        st.text_input("世界书名称", max_chars=wa.MAX_NAME, key="wb_name",
-                      placeholder="例如：雾港纪事", label_visibility="collapsed")
-
-        st.markdown('<div class="kicker" style="margin-top:2px">02 · 背景（必填）</div>', unsafe_allow_html=True)
-        st.text_area("背景", height=220, key="wb_background",
-                     placeholder="只写这个世界本身：它的时代、地貌、谁在掌权、什么值得争夺、世界如何运转……",
-                     label_visibility="collapsed")
-        st.caption("把地点、传说甚至规则混在背景里也可以，点「我写完了」后会由 AI 拆进对应栏；"
-                   "但不要把可扮演的角色卡、模组三幕或提示词混进来。")
-
-        st.markdown('<div class="kicker" style="margin-top:2px">03 · 规则</div>', unsafe_allow_html=True)
-        _mode = st.radio("规则来源", ["custom", "preset"], horizontal=True, key="wb_rules_mode",
-                         format_func=lambda x: "自己写世界规则" if x == "custom" else "套用规则书",
-                         on_change=_wb_mode_changed, label_visibility="collapsed")
-        if _mode == "preset":
-            _ids = _wb_ruleset_ids()
-            _cur_id = SS.get("wb_ruleset_id")
-            _idx = _ids.index(_cur_id) if _cur_id in _ids else 0
-            _rid = st.selectbox("选择规则书", _ids, index=_idx,
-                                format_func=lambda x: next((r["name"] for r in wc.RULESETS if r["id"] == x), x),
-                                key="wb_ruleset_id", label_visibility="collapsed")
-            _rset = next((r for r in wc.RULESETS if r["id"] == _rid), None)
-            if _rset:
-                _bul = "".join('<p style="font-size:.8rem;margin:2px 0">· ' + esc(b) + '</p>'
-                               for b in (_rset.get("bullets") or [])[:3])
-                st.markdown('<div class="card" style="padding:10px 14px;margin:2px 0 4px">'
-                            '<div class="sub" style="font-size:.82rem">' + esc(_rset.get("desc", "")) + '</div>' +
-                            _bul + '</div>', unsafe_allow_html=True)
-        else:
-            st.text_area("世界规则", height=130, key="wb_rules_text",
-                         placeholder="每行一条，例如：\n低魔：魔法稀有而昂贵，施法要付出记忆作代价。\n魔法等级：一至三星是街头术士，四星以上被教会登记。\n魔法观：教会视未被登记的力量为异端。",
-                         label_visibility="collapsed")
-        st.caption("规则只写这个世界的魔法浓度（高魔/低魔）、魔法等级、魔法观与法则，不写 d20、掷骰或先攻——那是规则书的事。可留空。")
-
-        st.markdown('<div class="kicker" style="margin-top:2px">04 · 地点（可选）</div>', unsafe_allow_html=True)
-        st.text_area("地点", height=130, key="wb_locations_text",
-                     placeholder="每行一处：名称|描述|钩子\n旧码头|木桩上挂着一排生锈的灯|守夜人说，昨晚有人从水里爬上来",
-                     label_visibility="collapsed")
-        st.caption("也可以留空。地点留空时，进场后的第一回合会由叙事 AI 根据背景替你定下第一处地名。")
-
-        st.markdown('<div class="kicker" style="margin-top:2px">05 · 背景传说（可选）</div>', unsafe_allow_html=True)
-        st.text_area("背景传说", height=150, key="wb_legends_text",
-                     placeholder="每行一条，例如：\n三百年前，雾港的灯塔第一次没有亮。\n潮水退去时，沙滩上多了一排不是人的脚印。",
-                     label_visibility="collapsed")
-        st.caption("历史事件、神话、民间传闻都可以；不要写可扮演的角色卡、NPC 好感度或模组三幕。")
-
-        st.markdown('<div class="kicker" style="margin-top:2px">06 · 地图（可选）</div>', unsafe_allow_html=True)
-        _map_mode = st.radio("地图形式", ["none", "text", "image"], horizontal=True, key="wb_map_mode",
-                             format_func=lambda x: {"none": "不附地图", "text": "文字描述", "image": "上传图片"}[x],
-                             label_visibility="collapsed")
-        if _map_mode == "text":
-            st.text_area("地图描述", height=130, key="wb_map_text",
-                         placeholder="写地形、海岸、山脉、道路、势力范围或比例尺……",
-                         label_visibility="collapsed")
-            st.caption("最多约 %d 字；地图会显示在场景的「地图」面板和世界书详情里。" % wa.MAX_MAP_TEXT)
-        elif _map_mode == "image":
-            _up_nonce = int(SS.get("wb_map_upload_nonce") or 0)
-            _upload = st.file_uploader("上传地图图片", type=["png", "jpg", "jpeg", "webp"],
-                                       key="wb_map_upload_%d" % _up_nonce)
-            if _upload is not None:
-                try:
-                    _uri, _mime = _wb_map_image_data_uri(_upload)
-                except ValueError as exc:
-                    SS["wb_map_image"] = {}
-                    st.error(str(exc))
-                else:
-                    SS["wb_map_image"] = {"data": _uri, "name": _upload.name, "mime": _mime}
-            _img = SS.get("wb_map_image") or {}
-            if _img.get("data"):
-                st.image(_img["data"], caption="作者手绘地图 · " + str(_img.get("name") or "map.png"))
-                if st.button("移除已选地图", key="wb_map_remove"):
-                    SS["wb_map_image"] = {}
-                    SS["wb_map_upload_nonce"] = _up_nonce + 1
-                    st.rerun()
-            else:
-                st.caption("支持 PNG / JPEG / WebP，单张不超过 2 MB；图片会内嵌进本机世界书数据。")
-        else:
-            st.caption("不附地图时，场景里会显示引擎按地点自动生成的地图。")
-
-        if st.button("我写完了 →", key="wb-submit", type="primary", use_container_width=True):
-            _mode = str(SS.get("wb_rules_mode") or "custom")
-            _sel_rid = str(SS.get("wb_ruleset_id") or "") if _mode == "preset" else ""
-            _sel_name = next((r["name"] for r in wc.RULESETS if r["id"] == _sel_rid), "") if _sel_rid else ""
-            _map_value: dict = {}
-            if _map_mode == "text":
-                _map_value = {"mode": "text", "text": SS.get("wb_map_text", "")}
-            elif _map_mode == "image":
-                _img = SS.get("wb_map_image") or {}
-                _map_value = {"mode": "image", "image": _img.get("data", ""),
-                              "filename": _img.get("name", "")}
-            _raw = {
-                "name": SS.get("wb_name", ""),
-                "background": SS.get("wb_background", ""),
-                "rules": SS.get("wb_rules_text", "") if _mode == "custom" else [],
-                "rules_mode": _mode,
-                "ruleset_id": _sel_rid,
-                "ruleset_name": _sel_name,
-                "locations": SS.get("wb_locations_text", ""),
-                "legends": SS.get("wb_legends_text", ""),
-                "map": _map_value,
-            }
-            _draft = wa.prepare_draft(_raw)
-            if _map_mode == "image" and not _draft.get("map"):
-                st.warning("你选择了上传图片，但还没有选一张有效的地图图片（PNG / JPEG / WebP，≤ 2 MB）。"
-                           "也可以改选「不附地图」再提交。")
-            elif not _draft["name"].strip() or not _draft["background"].strip():
-                st.warning("世界书名称和背景是必填的：先把这两栏写好，再交给我审阅。")
-            else:
-                with st.spinner("正在通读全稿：拆栏、查冲突、看有没有混进角色或模组…"):
-                    _res = wa.audit_worldbook(_draft, ruleset_name=_sel_name, connector=_connector())
-                SS["wb_review"] = _res
-                SS["wb_pending"] = {"author": author, "rules_mode": _mode, "ruleset_id": _sel_rid,
-                                    "draft_name": _draft["name"]}
-                SS["wb_review_open"] = True
-                st.rerun()
-        if SS.get("wb_review_open") and SS.get("wb_review"):
-            worldbook_review_dialog()
-
-    elif kind == "character":
-        SS.setdefault("pc_name", "")
-        SS.setdefault("pc_role", "旅人")
-        SS.setdefault("pc_line", "")
-        SS.setdefault("pc_v1", 6)
-        SS.setdefault("pc_v2", 6)
-        SS.setdefault("pc_v3", 4)
-        SS.setdefault("pc_gear", "")
-        _palette_names = [x["name"] for x in wc.PALETTE]
-        if SS.get("pc_color") not in _palette_names:
-            SS["pc_color"] = _palette_names[0] if _palette_names else ""
-        world_opts = [""] + [w["id"] for w in wc.WORLDS]
-        if SS.get("pc_world") not in world_opts:
-            SS["pc_world"] = SS.get("w") if SS.get("w") in world_opts else ""
-        c1, c2 = st.columns([1.0, 1.0])
-        with c1:
-            name = st.text_input("名字", max_chars=12, key="pc_name")
-        with c2:
-            role = st.text_input("身份", max_chars=12, key="pc_role")
-        wid = st.selectbox("属于哪本世界书", world_opts, index=world_opts.index(SS["pc_world"]),
-                           format_func=lambda x: wc.WORLD_INDEX[x]["name"] if x else "通用",
-                           key="pc_world")
-        line = st.text_input("一句话（卡片上那句）", max_chars=40, placeholder="剑还在，誓言没了。", key="pc_line")
-        c3, c4, c5 = st.columns(3)
-        with c3:
-            v1 = st.number_input("体质", 1, 10, key="pc_v1")
-        with c4:
-            v2 = st.number_input("理智", 1, 10, key="pc_v2")
-        with c5:
-            v3 = st.number_input("声望", 1, 10, key="pc_v3")
-        gear = st.text_input("装备（逗号分隔）", max_chars=60, placeholder="缺口长剑, 褪色的家徽", key="pc_gear")
-        color_name = st.selectbox("颜色", _palette_names, key="pc_color")
-        sent = st.button("发布到角色广场", key="pub-character-send", use_container_width=True)
-        if sent:
-            if not name.strip():
-                st.warning("先给角色一个名字。")
-            else:
-                color = next((x["hex"] for x in wc.PALETTE if x["name"] == color_name), "#D95A45")
-                data = {"name": name.strip(), "role": role.strip() or "旅人", "world": wid,
-                        "line": line.strip(), "quote": line.strip(), "color": color,
-                        "stats": {"体质": int(v1), "理智": int(v2), "声望": int(v3)},
-                        "gear": [x.strip() for x in gear.replace("，", ",").split(",") if x.strip()]}
-                cm.publish("character", name, author, data)
-                SS._flash = "已发布角色「" + name.strip() + "」。"
-                st.rerun()
-
-    elif kind == "ruleset":
-        SS.setdefault("ru_name", "")
-        SS.setdefault("ru_tag", "")
-        SS.setdefault("ru_desc", "")
-        SS.setdefault("ru_bullets", "")
-        c1, c2 = st.columns([1.4, 1.0])
-        with c1:
-            name = st.text_input("规则名", max_chars=24, placeholder="例如：雾港低魔", key="ru_name")
-        with c2:
-            tag = st.text_input("一句话标签", max_chars=8, placeholder="硬核", key="ru_tag")
-        desc = st.text_input("简介", max_chars=80, placeholder="一句话说清这套规则怎么判定。", key="ru_desc")
-        bullets = st.text_area("条目（每行一条，至少一条）", height=150,
-                               placeholder="只有火器能伤到雾里的东西。\n每次开枪，记一次「回声」。",
-                               key="ru_bullets")
-        sent = st.button("发布到规则书广场", key="pub-ruleset-send", use_container_width=True)
-        if sent:
-            rows = _lines(bullets)
-            if not name.strip() or not rows:
-                st.warning("规则名和至少一条规则要填。")
-            else:
-                cm.publish("ruleset", name, author,
-                           {"name": name.strip(), "tag": tag.strip() or "社区",
-                            "desc": desc.strip(), "bullets": rows})
-                SS._flash = "已发布规则「" + name.strip() + "」。"
-                st.rerun()
-
-    elif kind == "module":
-        _mw_ids = [w["id"] for w in wc.WORLDS]
-        SS.setdefault("pm_title", "")
-        SS.setdefault("pm_level", "1–3 级")
-        SS.setdefault("pm_players", "1–4 人")
-        SS.setdefault("pm_length", "2 次聚会")
-        SS.setdefault("pm_pitch", "")
-        SS.setdefault("pm_scenes", "")
-        SS.setdefault("pm_hooks", "")
-        SS.setdefault("pm_reward", "")
-        if SS.get("pm_world") not in _mw_ids:
-            SS["pm_world"] = SS.get("w") if SS.get("w") in _mw_ids else (_mw_ids[0] if _mw_ids else "")
-        c1, c2 = st.columns([1.4, 1.0])
-        with c1:
-            title = st.text_input("模组名", max_chars=40, placeholder="例如：雾港的第七盏灯", key="pm_title")
-        with c2:
-            wid = st.selectbox("挂在哪本世界书", _mw_ids, index=_mw_ids.index(SS["pm_world"]),
-                               format_func=lambda x: wc.WORLD_INDEX[x]["name"], key="pm_world")
-        c3, c4, c5 = st.columns(3)
-        with c3:
-            level = st.text_input("等级", max_chars=12, key="pm_level")
-        with c4:
-            players = st.text_input("人数", max_chars=12, key="pm_players")
-        with c5:
-            length = st.text_input("时长", max_chars=12, key="pm_length")
-        pitch = st.text_area("一句话梗概", height=80, placeholder="谁要什么，谁挡路，代价是什么。", key="pm_pitch")
-        scenes = st.text_area("三幕（每行一幕：地点|发生什么）", height=100,
-                              placeholder="旧码头|先过守夜人这一关\n灯塔|灯油只剩最后一夜\n雾里|有人先开了枪",
-                              key="pm_scenes")
-        hooks = st.text_area("钩子（每行一条）", height=80,
-                             placeholder="守夜人请你查一桩不该发生的失踪", key="pm_hooks")
-        reward = st.text_input("报酬", max_chars=80, placeholder="一盏不灭的灯，以及一个名字。", key="pm_reward")
-        sent = st.button("发布到模组广场", key="pub-module-send", use_container_width=True)
-        if sent:
-            scene_rows = _rows(scenes, 2)
-            if not title.strip() or not scene_rows:
-                st.warning("模组名和至少一幕要填。")
-            else:
-                cm.publish("module", title, author, {
-                    "title": title.strip(), "world": wid, "level": level.strip() or "1–3 级",
-                    "players": players.strip() or "1–4 人", "length": length.strip() or "1 次聚会",
-                    "pitch": pitch.strip(), "scenes": [r[0] + "：" + r[1] if r[1] else r[0] for r in scene_rows],
-                    "hooks": _lines(hooks), "reward": reward.strip() or "一段没人记得的往事。"})
-                SS._flash = "已发布模组「" + title.strip() + "」。"
-                st.rerun()
-
+    text_key = "crt_text_" + kind
+    st.markdown('<div class="kicker" style="margin-top:4px">01 · 把想法写在这里</div>', unsafe_allow_html=True)
+    if kind in ("worldbook", "dlc"):
+        placeholder = ("把世界设定、规则、地点、传说直接贴在这里。也可以只写一句构想，例如：\n"
+                       "一座退潮时才露出第二层城区的雾港，守夜人用记忆换灯油。")
+    elif kind == "script":
+        placeholder = ("写一个三幕短剧本：谁要什么、谁挡路、代价是什么。例如：\n"
+                       "第一幕 旧码头：守夜人拦住玩家，灯油只剩最后一夜。\n"
+                       "第二幕 灯塔：有人先开了枪。\n"
+                       "第三幕 雾里：交出名字，才能点亮灯。")
     else:
-        with st.form("pub-plugin"):
-            c1, c2 = st.columns([1.0, 2.0])
-            with c1:
-                name = st.text_input("插件名", max_chars=20, placeholder="例如：天气与潮汐")
-            with c2:
-                icon = st.text_input("图标（一个 emoji）", max_chars=4, value="🧩")
-            desc = st.text_input("简介", max_chars=80, placeholder="它给 DM 加什么规则。")
-            prompt = st.text_area("提示词（会拼进 DM 的世界附加规则）", height=170,
-                                  placeholder="每回合开头先写一句潮汐与风向；涨潮时，海边的门会自己打开。")
-            sent = st.form_submit_button("发布到插件广场", use_container_width=True)
-        if sent:
-            if not name.strip() or not prompt.strip():
-                st.warning("插件名和提示词要填。")
-            else:
-                cm.publish("plugin", name, author,
-                           {"name": name.strip(), "icon": icon.strip() or "🧩",
-                            "desc": desc.strip(), "prompt": prompt.strip()})
-                SS._flash = "已发布插件「" + name.strip() + "」，去插件页装进一个世界。"
-                st.rerun()
+        placeholder = ("写一句人物构想，或者贴一张角色卡：\n"
+                       "赛拉，雾港守夜人，话少但记得每一盏灯；体质 6 / 理智 8 / 声望 4；带一盏旧灯。")
+    st.text_area("创作原料", height=200, key=text_key, placeholder=placeholder, label_visibility="collapsed")
+    st.caption("本地规则也能拆；在「我 → 在线叙事」填了 Key 后，会先用 AI 拆栏，再用本地规则兜底。")
 
-    _forge_ui(kind, author)
+    if st.button("拆成草稿 →", key="crt-parse", type="primary", use_container_width=True):
+        text = str(SS.get(text_key) or "").strip()
+        if not text:
+            st.warning("先写一点内容，再拆成草稿。")
+        else:
+            with st.spinner("正在拆栏：世界书 / 剧本 / 角色……"):
+                draft = _v2_parse_draft(kind, text)
+            draft["parent"] = parent
+            SS["crt_draft"] = draft
+            SS["crt_nonce"] = int(SS.get("crt_nonce") or 0) + 1
+            st.rerun()
+
+    draft = SS.get("crt_draft")
+    if not isinstance(draft, dict) or draft.get("kind") != kind:
+        draft = None
+
+    if draft:
+        prefix = "crt_f_%d_" % int(SS.get("crt_nonce") or 0)
+        eng = "AI 拆分" if draft.get("engine") == "ai" else "本地拆分"
+        st.markdown('<div class="kicker" style="margin-top:14px">02 · 预览与修改 · ' + eng + '</div>', unsafe_allow_html=True)
+        if draft.get("note"):
+            st.info(str(draft.get("note")))
+        fields = draft.get("fields") or {}
+
+        if kind in ("worldbook", "dlc"):
+            st.text_input("世界书名称", value=str(fields.get("name") or ""), max_chars=wa.MAX_NAME,
+                          key=prefix + "name")
+            st.text_area("背景", value=str(fields.get("background") or ""), height=190,
+                         key=prefix + "background")
+            st.text_area("规则（每行一条）", value="\n".join(str(x) for x in (fields.get("rules") or [])),
+                         height=100, key=prefix + "rules")
+            st.text_area("地点（每行一处：名称|描述|钩子）",
+                         value=_wb_locations_text(list(fields.get("locations") or [])),
+                         height=120, key=prefix + "locations")
+            st.text_area("传说（每行一条）", value="\n".join(str(x) for x in (fields.get("legends") or [])),
+                         height=100, key=prefix + "legends")
+            _map = fields.get("map") or {}
+            _map_text = str(_map.get("text") or "") if _map.get("mode") == "text" else ""
+            st.text_input("文字地图（可选）", value=_map_text, max_chars=wa.MAX_MAP_TEXT,
+                          key=prefix + "map")
+            if kind == "dlc":
+                st.caption("父世界书：" + esc(wc.WORLD_INDEX.get(parent, {}).get("name", parent)) +
+                           "。同名地点、规则与传说会保留主书版本，DLC 只追加新内容。")
+            c1, c2 = st.columns([1.3, 1.0])
+            with c1:
+                publish_clicked = st.button("发布" + ("DLC 世界书" if kind == "dlc" else "世界书"),
+                                            key=prefix + "publish", type="primary", use_container_width=True)
+            with c2:
+                discard = st.button("放弃草稿", key=prefix + "discard", use_container_width=True)
+            if discard:
+                SS["crt_draft"] = None
+                st.rerun()
+            if publish_clicked:
+                name = str(SS.get(prefix + "name") or "").strip()
+                background = str(SS.get(prefix + "background") or "").strip()
+                if not name or not background:
+                    st.warning("世界书名称和背景是必填的。")
+                elif kind == "dlc" and not parent:
+                    st.warning("DLC 需要选一本父世界书。")
+                else:
+                    raw = {
+                        "name": name, "background": background,
+                        "rules": str(SS.get(prefix + "rules") or ""),
+                        "locations": str(SS.get(prefix + "locations") or ""),
+                        "legends": str(SS.get(prefix + "legends") or ""),
+                        "map": ({"mode": "text", "text": str(SS.get(prefix + "map") or "")}
+                                if str(SS.get(prefix + "map") or "").strip() else {}),
+                        "dlc_parent": parent if kind == "dlc" else "",
+                    }
+                    try:
+                        with st.spinner("正在通读并发布…"):
+                            item, wid = _v2_publish_world(raw, author, dlc_parent=parent if kind == "dlc" else "")
+                    except Exception as exc:  # noqa: BLE001
+                        st.error("发布失败：" + str(exc))
+                    else:
+                        SS["crt_draft"] = None
+                        SS["_flash"] = "已发布《" + str(item.get("title") or name) + "》。"
+                        go("world", w=wid)
+
+        elif kind == "script":
+            st.text_input("剧本名", value=str(fields.get("title") or ""), max_chars=40, key=prefix + "title")
+            st.text_area("梗概", value=str(fields.get("pitch") or ""), height=80, key=prefix + "pitch")
+            st.text_area("三幕（每行一幕：地点|发生什么）",
+                         value="\n".join(str(x) for x in (fields.get("scenes") or [])),
+                         height=130, key=prefix + "scenes")
+            st.text_area("钩子（每行一条）", value="\n".join(str(x) for x in (fields.get("hooks") or [])),
+                         height=90, key=prefix + "hooks")
+            c1, c2, c3, c4 = st.columns([1.3, 1.0, 1.0, 1.0])
+            with c1:
+                st.text_input("报酬", value=str(fields.get("reward") or ""), max_chars=80, key=prefix + "reward")
+            with c2:
+                st.text_input("等级", value=str(fields.get("level") or "1–3 级"), max_chars=12, key=prefix + "level")
+            with c3:
+                st.text_input("人数", value=str(fields.get("players") or "1–4 人"), max_chars=12, key=prefix + "players")
+            with c4:
+                st.text_input("时长", value=str(fields.get("length") or "2 次聚会"), max_chars=12, key=prefix + "length")
+            st.markdown('<div class="kicker" style="margin-top:6px">剧本权限</div>', unsafe_allow_html=True)
+            perms = fields.get("permissions") or {}
+            perm_values: dict[str, bool] = {}
+            for pkey, pname, pdesc in sm.PERMISSION_LABELS:
+                perm_values[pkey] = st.checkbox(pname + " · " + pdesc,
+                                                value=bool(perms.get(pkey, sm.DEFAULT_PERMISSIONS.get(pkey, True))),
+                                                key=prefix + "perm_" + pkey)
+            dlc_opts = [w["id"] for w in cv.dlc_worlds_for(parent)] if parent else []
+            st.multiselect("兼容的 DLC 世界书（可选）", dlc_opts,
+                           default=[x for x in (fields.get("dlc_worlds") or []) if x in dlc_opts],
+                           format_func=lambda x: wc.WORLD_INDEX.get(x, {}).get("name", x),
+                           key=prefix + "dlc_worlds")
+            check_ai = st.checkbox("保存前校验剧本（有 Key 时用 AI，否则本地检查）",
+                                   value=False, key=prefix + "ai_check")
+            c1, c2 = st.columns([1.3, 1.0])
+            with c1:
+                save_clicked = st.button("保存剧本", key=prefix + "publish", type="primary", use_container_width=True)
+            with c2:
+                discard = st.button("放弃草稿", key=prefix + "discard", use_container_width=True)
+            if discard:
+                SS["crt_draft"] = None
+                st.rerun()
+            if save_clicked:
+                title = str(SS.get(prefix + "title") or "").strip()
+                scenes = _lines(str(SS.get(prefix + "scenes") or ""))
+                if not title:
+                    st.warning("剧本还需要一个标题。")
+                elif not scenes and not str(SS.get(prefix + "pitch") or "").strip():
+                    st.warning("剧本至少要有梗概或三幕。")
+                else:
+                    data = {
+                        "title": title,
+                        "pitch": str(SS.get(prefix + "pitch") or ""),
+                        "scenes": scenes,
+                        "hooks": _lines(str(SS.get(prefix + "hooks") or "")),
+                        "reward": str(SS.get(prefix + "reward") or ""),
+                        "level": str(SS.get(prefix + "level") or "1–3 级"),
+                        "players": str(SS.get(prefix + "players") or "1–4 人"),
+                        "length": str(SS.get(prefix + "length") or "2 次聚会"),
+                        "permissions": perm_values,
+                        "dlc_worlds": list(SS.get(prefix + "dlc_worlds") or []),
+                    }
+                    data["ai_check"] = _v2_script_check(data, _connector(), bool(SS.get(prefix + "ai_check")))
+                    try:
+                        row = sm.add_script(parent, data, author)
+                    except Exception as exc:  # noqa: BLE001
+                        st.error("保存失败：" + str(exc))
+                    else:
+                        SS["crt_draft"] = None
+                        SS["_flash"] = "已保存剧本《" + str(row.get("title") or title) + "》。"
+                        go("world", w=parent)
+
+        else:
+            stats = fields.get("stats") or {}
+            st.text_input("角色名", value=str(fields.get("name") or ""), max_chars=12, key=prefix + "name")
+            st.text_input("身份", value=str(fields.get("role") or "旅人"), max_chars=12, key=prefix + "role")
+            st.text_input("一句话", value=str(fields.get("line") or ""), max_chars=40, key=prefix + "line")
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                st.number_input("体质", 1, 10, value=int(stats.get("体质", 6)), key=prefix + "v1")
+            with c2:
+                st.number_input("理智", 1, 10, value=int(stats.get("理智", 6)), key=prefix + "v2")
+            with c3:
+                st.number_input("声望", 1, 10, value=int(stats.get("声望", 4)), key=prefix + "v3")
+            st.text_input("装备（逗号分隔）", value="，".join(str(x) for x in (fields.get("gear") or [])),
+                          max_chars=80, key=prefix + "gear")
+            palette_names = [x["name"] for x in wc.PALETTE]
+            cur_color = next((x["name"] for x in wc.PALETTE
+                              if x.get("hex") == fields.get("color")), palette_names[0] if palette_names else "")
+            color_name = st.selectbox("颜色", palette_names, index=palette_names.index(cur_color) if cur_color in palette_names else 0,
+                                      key=prefix + "color")
+            world_opts = [""] + [w["id"] for w in wc.WORLDS]
+            if SS.get(prefix + "world") not in world_opts:
+                SS[prefix + "world"] = parent if parent in world_opts else ""
+            wid = st.selectbox("属于哪本世界书（可选）", world_opts, key=prefix + "world",
+                               format_func=lambda x: wc.WORLD_INDEX[x]["name"] if x else "通用")
+            c1, c2 = st.columns([1.3, 1.0])
+            with c1:
+                publish_clicked = st.button("发布角色", key=prefix + "publish", type="primary", use_container_width=True)
+            with c2:
+                discard = st.button("放弃草稿", key=prefix + "discard", use_container_width=True)
+            if discard:
+                SS["crt_draft"] = None
+                st.rerun()
+            if publish_clicked:
+                name = str(SS.get(prefix + "name") or "").strip()
+                if not name:
+                    st.warning("先给角色一个名字。")
+                else:
+                    gear_text = str(SS.get(prefix + "gear") or "").replace("，", ",")
+                    data = {
+                        "name": name, "role": str(SS.get(prefix + "role") or "旅人").strip(),
+                        "line": str(SS.get(prefix + "line") or "").strip(),
+                        "quote": str(SS.get(prefix + "line") or "").strip(),
+                        "stats": {"体质": int(SS.get(prefix + "v1") or 6), "理智": int(SS.get(prefix + "v2") or 6),
+                                  "声望": int(SS.get(prefix + "v3") or 4)},
+                        "gear": [x.strip() for x in gear_text.split(",") if x.strip()],
+                        "color": next((x["hex"] for x in wc.PALETTE if x["name"] == SS.get(prefix + "color")), "#D95A45"),
+                    }
+                    try:
+                        item = _forge_publish_character(data, author, str(SS.get(prefix + "world") or ""))
+                    except Exception as exc:  # noqa: BLE001
+                        st.error("发布失败：" + str(exc))
+                    else:
+                        SS["crt_draft"] = None
+                        SS["_flash"] = "已发布角色「" + name + "」。"
+                        go("chars")
 
     section("MY PUBLISHED / 我发布的")
     items = cm.load()
-    if not items:
+    scripts = sm.all_scripts()
+    if not items and not scripts:
         st.markdown('<div class="card" style="opacity:.78"><div class="sub">还什么都没发布。'
                     '先写一本世界书，或者一张只有一句话的角色卡。</div></div>', unsafe_allow_html=True)
     for item in reversed(items):
@@ -2592,6 +2721,16 @@ def page_create() -> None:
                 cm.delete(item["id"])
                 SS._flash = "已删除「" + (item.get("title") or "") + "」。"
                 st.rerun()
+    for row in scripts:
+        with st.expander("剧本 · " + str(row.get("title") or "未命名") + " · " +
+                         str(wc.WORLD_INDEX.get(row.get("world", ""), {}).get("name", row.get("world", ""))) +
+                         " · " + str(row.get("created_at") or "")):
+            st.markdown('<div class="sub">作者：' + esc(row.get("author") or "无名旅人") +
+                        ' · ID：' + esc(row.get("id") or "") + '</div>', unsafe_allow_html=True)
+            if st.button("删除这个剧本", key="del-script-" + str(row.get("id"))):
+                sm.delete_script(str(row.get("id")))
+                SS._flash = "已删除剧本「" + str(row.get("title") or "") + "」。"
+                st.rerun()
 
 
 # =====================================================================
@@ -2602,15 +2741,16 @@ def _export_data_bytes() -> bytes:
     buf = io.BytesIO()
     base = Path(wc.DATA_ROOT) / "data"
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for rel in ("profile.json", "community/items.json"):
+        for rel in ("profile.json", "community/items.json", "scripts.json"):
             fp = base / rel
             if fp.exists() and fp.is_file():
                 zf.write(fp, rel)
-        worlds = base / "worlds"
-        if worlds.exists():
-            for fp in sorted(worlds.rglob("*")):
-                if fp.is_file() and "__pycache__" not in fp.parts:
-                    zf.write(fp, "worlds/" + fp.relative_to(worlds).as_posix())
+        for folder, arc in (("worlds", "worlds"), ("conversations", "conversations")):
+            root = base / folder
+            if root.exists():
+                for fp in sorted(root.rglob("*")):
+                    if fp.is_file() and "__pycache__" not in fp.parts:
+                        zf.write(fp, arc + "/" + fp.relative_to(root).as_posix())
     return buf.getvalue()
 
 
@@ -2776,7 +2916,7 @@ QUICK = {}
 # 内置世界已清空；QUICK 留给开发者放临时快捷句，正式流程全部走 quick_actions 的通用生成。
 
 
-def quick_actions(wid: str, loc_id: str) -> list[str]:
+def quick_actions(wid: str, loc_id: str, e: wc.WorldEngine | None = None) -> list[str]:
     """场景里的快捷行动：优先用当前地点的打磨句，缺了就就地生成。
 
     旧版按世界写死，站在城门也会出现「把信压在桌上」。现在键到地点，
@@ -2786,8 +2926,8 @@ def quick_actions(wid: str, loc_id: str) -> list[str]:
     if picked:
         return picked
     try:
-        e = engine(wid)
-        meta = world_meta(wid)
+        e = e or engine(wid)
+        meta = e.meta
     except Exception:  # noqa: BLE001
         return []
     loc = next((x for x in meta["locations"] if x["id"] == loc_id), None)
@@ -2806,13 +2946,13 @@ def quick_actions(wid: str, loc_id: str) -> list[str]:
 _SPK = re.compile(r"^([^：:\s]{1,10})[：:]\s*(.+)$")
 
 
-def chat_html(wid: str, loc_id: str) -> str:
-    e = engine(wid)
+def chat_html(wid: str, loc_id: str, e: wc.WorldEngine | None = None, module_id: str = "") -> str:
+    e = e or engine(wid)
     msgs = [m for m in e.messages() if (m.get("loc") or loc_id) == loc_id]
     me = profile()
-    party = party_names(wid)
+    party = party_names(wid, e)
     party |= {s.split("·")[0] for s in list(party)}
-    speakers = known_speakers(wid)
+    speakers = known_speakers(wid, e)
     speakers |= {s.split("·")[0] for s in list(speakers)}
     rows = []
     for m in msgs:
@@ -2834,13 +2974,13 @@ def chat_html(wid: str, loc_id: str) -> str:
             if mm and mm.group(1) in speakers:
                 who, said = mm.group(1), mm.group(2)
                 side = "right" if who in party else "left"
-                color = npc_color(wid, who)
+                color = npc_color(wid, who, e)
                 rows.append(_bubble(who, color, said, side,
                                     "同行" if side == "right" else "NPC"))
             else:
                 rows.append(_dm(line))
     if not rows:
-        rows.append(_dm(wc.opening_line(e, loc_id, str(SS.get("module", "")))))
+        rows.append(_dm(wc.opening_line(e, loc_id, module_id or str(SS.get("module", "")))))
     body = "".join(rows)
     css = (
         "@font-face{font-family:\"Noto Serif SC\";src:url(\"/app/static/world/fonts/noto-serif-sc-400.woff2\") format(\"woff2\");font-weight:400;font-style:normal;font-display:swap}\n"
@@ -2947,28 +3087,36 @@ def _system_line(text: str) -> str:
     return '<div class="sysline"><span>' + esc(text) + '</span></div>'
 
 
-def scene_banner(wid: str, loc_id: str) -> None:
-    w = world_meta(wid)
-    loc = next((x for x in w["locations"] if x["id"] == loc_id), w["locations"][0])
-    e = engine(wid)
+def scene_banner(wid: str, loc_id: str, e: wc.WorldEngine | None = None,
+                 record: dict | None = None) -> None:
+    e = e or engine(wid)
+    w = e.meta
+    loc = next((x for x in e.locations() if x["id"] == loc_id), e.locations()[0])
     msgs = e.messages()
     rnd = sum(1 for m in msgs if m.get("role") == "user") + 1
     _pov = wc.pov_of(w)
     _self = "我" if _pov == "first" else ("你" if _pov in ("second", "ttrpg") else e.protagonist_name())
-    here = "、".join([n["name"] for n in w["npcs"] if n.get("name")] + [_self])
+    here = "、".join([n["name"] for n in e.npcs() if n.get("name")] + [_self])
     cover = art_uri(wid + "-" + loc_id)
     img = ('<img src="' + cover + '" alt="">') if cover else ""
     _sstyle = (' style="background:linear-gradient(118deg,' + _accent_color(w) +
                ' 0%,#3a2b1f 48%,#1d1712 100%)"') if not cover else ""
+    tags = ['<span class="tag">第 ' + str(rnd) + ' 回合</span>']
+    if e.time_label():
+        tags.append('<span class="tag">' + esc(e.time_label()) + '</span>')
+    titles = [str(x.get("title") or "") for x in e.scripts() if x.get("title")]
+    if titles:
+        tags.append('<span class="tag">剧本：' + esc("、".join(titles)) + '</span>')
+    if w.get("dlc_names"):
+        tags.append('<span class="tag">DLC：' + esc("、".join(str(x) for x in w["dlc_names"])) + '</span>')
+    tags.append('<span class="tag">在场：' + esc(here) + '</span>')
+    tags.append('<span class="tag">SPACE ' + wid + '/' + loc_id + '</span>')
     st.markdown('<div class="banner scene"' + _sstyle + '>' + img + '<div class="shade"></div>'
                 '<div class="meta">LOC / ' + wid.upper() + ' · ' + loc_id.upper() + '</div>'
-                '<div class="txt"><div class="kicker">' + esc(w["name"]) + '</div>'
+                '<div class="txt"><div class="kicker">' + esc(str(w.get("name") or "")) + '</div>'
                 '<h2>' + esc(loc["name"]) + '</h2>'
                 '<div class="sub">' + esc(loc["desc"]) + '</div>'
-                '<div class="tags" style="margin-top:6px">'
-                '<span class="tag">第 ' + str(rnd) + ' 回合</span>'
-                '<span class="tag">在场：' + esc(here) + '</span>'
-                '<span class="tag">SPACE ' + wid + '/' + loc_id + '</span></div></div></div>',
+                '<div class="tags" style="margin-top:6px">' + "".join(tags) + '</div></div></div>',
                 unsafe_allow_html=True)
 
 
@@ -3013,85 +3161,158 @@ def _custom_map_html(map_data) -> str:
     return ""
 
 
-def map_svg(e: wc.WorldEngine, loc_id: str) -> str:
+MAP_NODE_COLORS = {
+    "location": "#C95942", "town": "#C95942", "landmark": "#B08A4F",
+    "terrain": "#8FA27A", "water": "#6F9DB0", "faction": "#B79CF0",
+    "region": "#C8A36A", "waypoint": "#8C7BD8", "unknown": "#B8B0A0",
+}
+
+
+def _map_layers(e: wc.WorldEngine) -> list[dict]:
     data = e.map_data()
+    layers = data.get("layers") or []
+    if layers:
+        return layers
     nodes = data.get("nodes") or {}
     locs = {x["id"]: x for x in e.locations()}
+    fallback_nodes = []
+    for nid, xy in nodes.items():
+        loc = locs.get(nid) or {}
+        fallback_nodes.append({"id": "n-" + str(nid), "name": loc.get("name") or nid,
+                               "kind": "location", "x": float(xy[0]), "y": float(xy[1]),
+                               "loc_id": str(nid)})
+    edges = [{"from": "n-" + str(a), "to": "n-" + str(b), "kind": "route"}
+             for a, b in (data.get("links") or []) if a in nodes and b in nodes]
+    return [{"id": "terrain", "kind": "terrain", "name": "地点图",
+             "nodes": fallback_nodes, "edges": edges, "annotations": []}]
+
+
+def map_svg(e: wc.WorldEngine, loc_id: str = "", layer_id: str = "") -> str:
+    """多层向量节点图：地形/气候/政区/路线/自定义，未探明节点压低显示。"""
+    data = e.map_data()
+    layers = _map_layers(e)
+    layer = next((x for x in layers if x.get("id") == layer_id), layers[0])
+    nodes = {n["id"]: n for n in (layer.get("nodes") or [])}
+    discovered = set(str(x) for x in (data.get("discovered") or []))
+    known = set(discovered)
+    if loc_id:
+        known |= {nid for nid, n in nodes.items() if str(n.get("loc_id") or "") == str(loc_id)}
+    # 当前地点的相邻节点也显示出来，避免玩家一进场只看到自己一个点
+    if loc_id and discovered:
+        for nid, n in nodes.items():
+            if str(n.get("loc_id") or "") == str(loc_id):
+                for ed in layer.get("edges") or []:
+                    if ed.get("from") == nid or ed.get("to") == nid:
+                        known.add(ed.get("from"))
+                        known.add(ed.get("to"))
     wid = re.sub(r"[^A-Za-z0-9_-]", "", str(e.meta.get("id") or "world"))[:24]
-    gid = "mapg-" + wid
-    out = ['<svg class="wmap" viewBox="0 0 100 60" role="img" aria-label="世界地图" preserveAspectRatio="xMidYMid meet">']
+    gid = "mapg-" + wid + "-" + str(layer.get("id") or "x")
+    out = ['<svg class="wmap map-vector" viewBox="0 0 100 76" role="img" aria-label="世界地图 · ' +
+           esc(str(layer.get("name") or "地图")) + '" preserveAspectRatio="xMidYMid meet">']
     out.append('<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">'
                '<stop offset="0" stop-color="#FBF4E4"/><stop offset="1" stop-color="#EFE3CB"/>'
                '</linearGradient></defs>')
-    out.append('<rect width="100" height="60" fill="url(#' + gid + ')"/>')
-    for r in data.get("regions") or []:
-        d = esc(r.get("d") or "")
-        if not d:
+    out.append('<rect width="100" height="76" fill="url(#' + gid + ')"/>')
+    # 细网格，让节点图读起来像一张测绘图
+    for gx in range(10, 100, 10):
+        out.append('<line x1="' + str(gx) + '" y1="0" x2="' + str(gx) + '" y2="76" stroke="#B08A4F" stroke-width=".12" opacity=".16"/>')
+    for gy in range(10, 76, 10):
+        out.append('<line x1="0" y1="' + str(gy) + '" x2="100" y2="' + str(gy) + '" stroke="#B08A4F" stroke-width=".12" opacity=".16"/>')
+    for ed in layer.get("edges") or []:
+        a, b = ed.get("from"), ed.get("to")
+        if a not in nodes or b not in nodes:
             continue
-        out.append('<path d="' + d + '" fill="' + _pale(r.get("fill")) + '" stroke="' +
-                   _pale(r.get("stroke"), 0.58) + '" stroke-width="0.28" opacity="0.9"/>')
-        if r.get("label"):
-            out.append('<text x="' + esc(r.get("lx", 6)) + '" y="' + esc(r.get("ly", 9)) +
-                       '" font-size="2.5" fill="#7D6E5A" letter-spacing=".22">' + esc(r["label"]) + '</text>')
-    for line in data.get("lines") or []:
-        out.append('<path d="' + esc(line) + '" fill="none" stroke="#B08A4F" stroke-width=".55" opacity=".35"/>')
-    for a, b in data.get("links") or []:
-        if a in nodes and b in nodes:
-            x1, y1 = float(nodes[a][0]), float(nodes[a][1])
-            x2, y2 = float(nodes[b][0]), float(nodes[b][1])
-            out.append('<line x1="' + str(x1) + '" y1="' + str(y1) + '" x2="' + str(x2) + '" y2="' + str(y2) +
-                       '" stroke="#C95942" stroke-width=".38" stroke-dasharray="1.5 1.3" opacity=".65"/>')
-    for i, (nid, xy) in enumerate(nodes.items()):
-        loc = locs.get(nid) or {}
-        label = loc.get("name") or nid
-        x, y = float(xy[0]), float(xy[1])
-        cur = nid == loc_id
-        out.append('<circle cx="' + str(x) + '" cy="' + str(y) + '" r="' + ("2.1" if cur else "1.45") +
-                   '" fill="' + ("#E4775E" if cur else "#B08A4F") + '" stroke="#FFFDF7" stroke-width=".35"/>')
+        na, nb = nodes[a], nodes[b]
+        x1, y1 = float(na["x"]), float(na["y"]) * 0.72 + 4
+        x2, y2 = float(nb["x"]), float(nb["y"]) * 0.72 + 4
+        both = a in known and b in known
+        out.append('<line x1="' + str(round(x1, 2)) + '" y1="' + str(round(y1, 2)) +
+                   '" x2="' + str(round(x2, 2)) + '" y2="' + str(round(y2, 2)) +
+                   '" stroke="' + ("#C95942" if both else "#B8A88E") +
+                   '" stroke-width="' + ("0.42" if both else "0.26") +
+                   '" stroke-dasharray="' + ("" if both else "1.4 1.6") +
+                   '" opacity="' + ("0.7" if both else "0.35") + '"/>')
+    for i, (nid, n) in enumerate(nodes.items()):
+        x, y = float(n["x"]), float(n["y"]) * 0.72 + 4
+        cur = str(n.get("loc_id") or "") == str(loc_id) and bool(loc_id)
+        is_known = nid in known
+        color = MAP_NODE_COLORS.get(str(n.get("kind") or "unknown"), "#B08A4F")
+        r = 2.2 if cur else (1.55 if is_known else 1.05)
+        out.append('<circle cx="' + str(round(x, 2)) + '" cy="' + str(round(y, 2)) + '" r="' + str(r) +
+                   '" fill="' + color + '" stroke="#FFFDF7" stroke-width=".35" opacity="' +
+                   ("1" if is_known else "0.32") + '"/>')
         if cur:
-            out.append('<circle cx="' + str(x) + '" cy="' + str(y) +
-                       '" r="3.3" fill="none" stroke="#E4775E" stroke-width=".45" opacity=".85"/>')
-        anchor = "end" if x > 78 else "start"
-        lx = x - 2.2 if x > 78 else x + 2.2
-        ly = y + (1.5 if i % 2 == 0 else -1.2)
-        out.append('<text x="' + str(round(lx, 2)) + '" y="' + str(round(ly, 2)) + '" text-anchor="' + anchor +
-                   '" font-size="2.25" fill="' + ("#C95942" if cur else "#4A4134") + '">' + esc(label) + '</text>')
-    out.append('<g opacity=".85"><path d="M92,13 L90.5,18 L92,17 L93.5,18 Z" fill="#C95942"/>'
-               '<text x="92" y="10.5" font-size="2.1" text-anchor="middle" fill="#C95942">N</text></g>')
-    out.append('<text x="4" y="58" class="cap">' + esc(data.get("caption") or "") + '</text>')
+            out.append('<circle cx="' + str(round(x, 2)) + '" cy="' + str(round(y, 2)) +
+                       '" r="3.4" fill="none" stroke="#E4775E" stroke-width=".45" opacity=".85"/>')
+        if is_known and (n.get("kind") not in ("terrain", "water") or i % 2 == 0):
+            anchor = "end" if x > 78 else "start"
+            lx = x - 2.3 if x > 78 else x + 2.3
+            ly = y + (1.25 if i % 2 == 0 else -1.15)
+            out.append('<text x="' + str(round(lx, 2)) + '" y="' + str(round(ly, 2)) +
+                       '" text-anchor="' + anchor + '" font-size="2.15" fill="' +
+                       ("#C95942" if cur else "#4A4134") + '">' + esc(str(n.get("label") or n.get("name") or nid)) + '</text>')
+    for ann in layer.get("annotations") or []:
+        out.append('<text x="' + str(round(float(ann.get("x", 6)), 2)) + '" y="' +
+                   str(round(float(ann.get("y", 8)) * 0.72 + 4, 2)) +
+                   '" font-size="1.9" fill="#8B7A60" letter-spacing=".12">' + esc(str(ann.get("text") or "")) + '</text>')
+    out.append('<g opacity=".85"><path d="M93,9 L91.5,14 L93,13 L94.5,14 Z" fill="#C95942"/>'
+               '<text x="93" y="6.5" font-size="1.9" text-anchor="middle" fill="#C95942">N</text></g>')
+    cap = str(layer.get("caption") or data.get("caption") or "")[:120]
+    if cap:
+        out.append('<text x="4" y="73" class="cap">' + esc(cap) + '</text>')
     out.append('</svg>')
     return "".join(out)
 
 
-def map_view(e: wc.WorldEngine, loc_id: str) -> str:
-    """场景里的地图：作者附了地图就用作者的，否则用引擎生成的地点图。"""
+def map_view(e: wc.WorldEngine, loc_id: str, layer_id: str = "") -> str:
+    """作者附了图片/文字地图时优先显示；否则显示分层节点图。"""
     data = e.map_data()
-    return _custom_map_html(data) or map_svg(e, loc_id)
+    return _custom_map_html(data) or map_svg(e, loc_id, layer_id)
+
+
+def _map_layer_picker(e: wc.WorldEngine, loc_id: str, key: str, *, show_author: bool = True) -> None:
+    data = e.map_data()
+    author = _custom_map_html(data) if show_author else ""
+    if author:
+        st.markdown(author, unsafe_allow_html=True)
+        st.caption("作者地图只作地理参考；下面的分层节点图会随探索逐步解锁。")
+    layers = _map_layers(e)
+    ids = [str(x.get("id") or "terrain") for x in layers]
+    names = {str(x.get("id") or "terrain"): str(x.get("name") or "地图") for x in layers}
+    layer_id = st.radio("地图图层", ids, horizontal=True, label_visibility="collapsed",
+                        format_func=lambda x: names.get(x, x), key=key)
+    st.markdown(map_svg(e, loc_id, layer_id), unsafe_allow_html=True)
+    known = len(set(e.map_data().get("discovered") or []))
+    total = len({n.get("id") for layer in layers for n in (layer.get("nodes") or [])})
+    legend = "".join('<span><i style="background:' + color + '"></i>' + esc(wm.NODE_KIND_LABELS.get(kind, kind)) + '</span>'
+                     for kind, color in (("location", "#C95942"), ("terrain", "#8FA27A"),
+                                         ("water", "#6F9DB0"), ("faction", "#B79CF0"),
+                                         ("waypoint", "#8C7BD8")))
+    st.markdown('<div class="map-legend">' + legend + '<span>已解锁 ' + str(known) +
+                ' / ' + str(total) + ' 个节点</span></div>', unsafe_allow_html=True)
+
+
+def _world_map_widget(wid: str, w: dict) -> None:
+    e = engine(wid)
+    loc_id = ""
+    real = wc.locations_without_placeholder(w)
+    if real:
+        loc_id = str(real[0].get("id") or "")
+    if loc_id:
+        try:
+            e.ensure_map_for(loc_id)
+        except Exception:  # noqa: BLE001 - 地图解锁失败不影响阅读
+            pass
+    _map_layer_picker(e, loc_id, "maplayer-" + wid)
+    st.caption("世界书给的是全局多层节点图；进入具体对话后，地图会按你走过、提过的地方继续解锁。")
 
 
 def map_panel(e: wc.WorldEngine, loc_id: str) -> None:
     if not e.plugin_enabled("map"):
         return
-    data = e.map_data()
     here = next((x["name"] for x in e.locations() if x["id"] == loc_id), "")
     with st.expander("地图 / WORLD MAP · " + here, expanded=False):
-        c1, c2 = st.columns([3.1, 1.0], gap="medium")
-        with c1:
-            st.markdown(map_view(e, loc_id), unsafe_allow_html=True)
-            if data.get("generated"):
-                st.caption("这张图是引擎按地点自动生成的；在世界书里附上地图后就会换成作者地图。")
-            elif data.get("source") == "image":
-                st.caption("作者手绘地图 · 来自世界书")
-        with c2:
-            st.markdown('<div class="kicker" style="margin-bottom:6px">移动 / TRAVEL</div>',
-                        unsafe_allow_html=True)
-            for loc in e.locations():
-                active = loc["id"] == loc_id
-                if st.button(("● " if active else "→ ") + loc["name"], key="mapgo-" +
-                             str(e.meta.get("id")) + "-" + loc["id"], use_container_width=True):
-                    go("scene", w=e.meta["id"], l=loc["id"])
-            if data.get("generated"):
-                st.caption("AI 自动制图")
+        _map_layer_picker(e, loc_id, "map-panel-" + str(e.meta.get("id")) + "-" + loc_id)
 
 
 def party_bar(e: wc.WorldEngine, p: dict) -> None:
@@ -3125,19 +3346,19 @@ def review_dialog(issues: list[dict]) -> None:
 
 
 def scene_map_popover(e: wc.WorldEngine, loc_id: str) -> None:
-    data = e.map_data()
+    wid = str(e.meta.get("id"))
     with st.popover("地图 / MAP", use_container_width=True):
-        st.markdown(map_view(e, loc_id), unsafe_allow_html=True)
-        if data.get("generated"):
-            st.caption("AI 自动制图 · 可按地点移动")
+        _map_layer_picker(e, loc_id, "map-pop-" + wid + "-" + loc_id)
         st.markdown('<div class="kicker" style="margin:8px 0 6px">移动 / TRAVEL</div>', unsafe_allow_html=True)
+        st.caption("在下方输入「前往某地」或点这里；走完路径需要回合。")
         cols = st.columns(2)
         for i, loc in enumerate(e.locations()):
             with cols[i % 2]:
                 active = loc["id"] == loc_id
                 if st.button(("● " if active else "→ ") + loc["name"], key="mg-" +
-                             str(e.meta.get("id")) + "-" + loc["id"], use_container_width=True):
-                    go("scene", w=e.meta["id"], l=loc["id"])
+                             wid + "-" + loc["id"], use_container_width=True, disabled=active):
+                    SS["_travel_to"] = str(loc["name"])
+                    st.rerun()
 
 
 def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict, loc_id: str = "") -> None:
@@ -3362,58 +3583,41 @@ def _scene_inventory_panel(e: wc.WorldEngine) -> None:
         st.rerun()
 
 
-def _scene_module_panel(wid: str, w: dict, mod_id: str) -> None:
-    mods = [m for m in wc.MODULES if m.get("world") == wid]
-    active = next((m for m in mods if m.get("id") == mod_id), None)
-    st.markdown('<div class="scene-panel-head"><div class="kicker">MODULES / 模组</div><div class="sub">'
-                + ("当前已启用" if active else ("本世界 " + str(len(mods)) + " 个可用" if mods else "尚未写模组"))
+def _scene_script_panel(e: wc.WorldEngine, w: dict, script_id: str) -> None:
+    scripts = e.scripts()
+    active = next((m for m in scripts if m.get("id") == script_id), None) or (scripts[0] if scripts else None)
+    st.markdown('<div class="scene-panel-head"><div class="kicker">SCRIPTS / 剧本</div><div class="sub">'
+                + ("当前已启用 " + str(len(scripts)) + " 个剧本" if scripts else "本场没有启用剧本")
                 + '</div></div>', unsafe_allow_html=True)
-    if active:
-        scenes = list(active.get("scenes") or [])
-        hooks = list(active.get("hooks") or [])
-        meta = " · ".join(x for x in [active.get("level", ""), active.get("players", ""),
-                                      active.get("length", "")] if x)
+    if not scripts:
+        st.markdown('<div class="empty">本场对话没有带剧本。你仍然可以自由行动，旁白会按世界书回应。'
+                    '想带剧本，回对话页新建一场，或在世界书详情右栏写一个。</div>', unsafe_allow_html=True)
+        if st.button("回对话页新建", key="sc-script-new", use_container_width=True):
+            go("dialogue")
+        return
+    for m in scripts:
+        scenes = list(m.get("scenes") or [])
+        hooks = list(m.get("hooks") or [])
+        meta = " · ".join(x for x in [m.get("level", ""), m.get("players", ""),
+                                      m.get("length", "")] if x)
         acts = "".join('<div class="act-row"><b>第 ' + str(i) + ' 幕</b><span>' + esc(s) +
                        '</span></div>' for i, s in enumerate(scenes, start=1))
         hook_html = ('<div class="mod-sub">HOOKS / 钩子</div><ul class="hook-list">' +
                      "".join('<li>' + esc(h) + '</li>' for h in hooks) + '</ul>') if hooks else ""
-        reward = ('<div class="reward-line"><b>报酬：</b>' + esc(active.get("reward", "")) + '</div>') \
-            if active.get("reward") else ""
-        st.markdown('<div class="mod-panel"><div class="kicker">ACTIVE MODULE / 当前模组</div>'
-                    '<h3>《' + esc(active.get("title", "")) + '》</h3>'
+        reward = ('<div class="reward-line"><b>报酬：</b>' + esc(m.get("reward", "")) + '</div>')             if m.get("reward") else ""
+        star = '<span class="chip">当前</span>' if active and m.get("id") == active.get("id") else ""
+        st.markdown('<div class="mod-panel"><div class="kicker">' + star + ' SCRIPT / 剧本</div>'
+                    '<h3>《' + esc(m.get("title", "")) + '》</h3>'
                     '<div class="mod-meta">' + esc(meta) + '</div>'
-                    '<div class="mod-pitch">' + esc(active.get("pitch", "")) + '</div>' +
-                    acts + hook_html + reward + '</div>', unsafe_allow_html=True)
-        st.caption("模组只把三幕、钩子与报酬交给叙事参考，不替玩家做决定；你可以随时放下它。")
-        if st.button("放下这个模组", key="sc-mod-drop-" + str(active.get("id")), use_container_width=True):
-            SS.module = ""
-            st.rerun()
-        if len(mods) > 1:
-            st.markdown('<div class="mod-sub">换一个模组</div>', unsafe_allow_html=True)
-    elif not mods:
-        st.markdown('<div class="empty">这个世界的模组栏还空着。模组是一段搭好骨架的戏：'
-                    '动机、三幕、钩子与报酬；写好后就能在这里开局。</div>', unsafe_allow_html=True)
-        if st.button("去模组页写一个 →", key="sc-mod-new", use_container_width=True):
-            go("mods", w=wid)
-        return
-    else:
-        st.markdown('<div class="sub" style="margin-bottom:8px">挑一个模组开局；进了模组之后，'
-                    '旁白会顺着三幕推，但不会替你决定。</div>', unsafe_allow_html=True)
-    for m in mods:
-        if active and m.get("id") == active.get("id"):
-            continue
-        meta = " · ".join(x for x in [m.get("level", ""), m.get("players", ""),
-                                      m.get("length", "")] if x)
-        st.markdown('<div class="mcard"><div class="mcard-top"><b>' + esc(m.get("title", "")) +
-                    '</b><span>' + esc(meta) + '</span></div><div class="mcard-sum">' +
-                    esc(m.get("pitch", "")) + '</div></div>', unsafe_allow_html=True)
-        if st.button("以这个模组开局", key="sc-mod-start-" + str(m.get("id")), use_container_width=True):
-            SS.module = str(m.get("id"))
-            st.rerun()
+                    '<div class="mod-pitch">' + esc(m.get("pitch", "")) + '</div>' +
+                    acts + hook_html + reward +
+                    '<div class="perm-line">' + esc(sm.permissions_brief(m)) + '</div></div>',
+                    unsafe_allow_html=True)
+    st.caption("剧本只提供三幕、钩子与权限范围；它不替玩家做决定，也不锁死结局。")
 
 
 def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
-                         sheet: dict, mod_id: str) -> None:
+                         sheet: dict, mod_id: str, cid: str = "") -> None:
     with st.popover("详情", use_container_width=True):
         st.caption("角色与入场检查、插件开关、重开都在这里；记忆、时线、物品与模组在右侧主栏。")
         tabs = st.tabs(["角色", "插件", "重开"])
@@ -3472,85 +3676,118 @@ def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                         '这会把本世界的对话、事件、记忆、物品与角色面板全部清空，只保留世界书本身。'
                         '清空前会自动备份。</div>', unsafe_allow_html=True)
             arm = st.checkbox("我确认要重开", key="reset-arm-" + wid)
-            if st.button("重新开始这个世界", key="reset-yes", disabled=not arm, use_container_width=True):
+            if st.button("重新开始这场对话", key="reset-yes", disabled=not arm, use_container_width=True):
                 backup = e.reset()
-                SS.engines["eng-" + wid] = wc.WorldEngine(wid)
+                if cid:
+                    SS.engines.pop("conv-" + cid, None)
+                    rec = cv.load_conversation(cid)
+                    if rec:
+                        rec["loc_id"] = ""
+                        cv.save_conversation(rec)
+                else:
+                    SS.engines["eng-" + wid] = wc.WorldEngine(wid)
                 SS._flash = "已重开。旧存档先备份在：" + str(backup)
                 st.rerun()
 
 
 def page_scene() -> None:
-    if not wc.WORLDS or SS.get("w") not in wc.WORLD_INDEX:
-        SS.page = "hall"
+    cid = str(SS.get("c") or "")
+    record = cv.load_conversation(cid) if cid else None
+    if record is None:
+        section("SCENE / 对话场景")
+        st.markdown('<div class="emptybig"><div class="kicker">NO ACTIVE DIALOGUE</div>'
+                    '<h2>还没有正在进行的对话。</h2>'
+                    '<p class="lead">一场对话把主世界书、DLC 世界书、剧本、出场人物与叙述视角绑在一起，'
+                    '并拥有自己的事件、记忆与地图解锁。先去对话页选一场，或新建一场。</p></div>',
+                    unsafe_allow_html=True)
+        if st.button("去对话页 →", key="scene-no-conv", type="primary", use_container_width=True):
+            go("dialogue")
         return
-    wid = SS.w
-    w = world_meta(wid)
-    valid = [x["id"] for x in w["locations"]]
-    if SS.l not in valid:
-        SS.l = valid[0]
-    loc_id = SS.l
-    e = engine(wid)
+    e = conv_engine(cid)
+    w = e.meta
+    wid = str(record.get("main_world") or "")
+    SS.w = wid
+    valid = [x["id"] for x in e.locations()]
+    loc_id = str(record.get("loc_id") or "")
+    if loc_id not in valid:
+        loc_id = valid[0] if valid else "start"
+        record["loc_id"] = loc_id
+        cv.touch(cid, loc_id=loc_id)
+    SS.l = loc_id
+    script_id = str(record.get("script_id") or "")
+    SS.module = script_id
     p = profile()
-    card = next((c for c in wc.CHARACTERS if c["name"] == p.get("character")), None)
-    e.apply_character(card)
     sheet = e.sheet()
-    back("回到《" + w["name"] + "》世界书", "world", w=wid)
-    mod_id = str(SS.get("module", ""))
-    if not any(m.get("id") == mod_id and m.get("world") == wid for m in wc.MODULES):
-        mod_id = ""
-        SS.module = ""
-    sig = "|".join([wid, mod_id, str(p.get("character", "")), str(p.get("ruleset", "")),
+    back("回到对话列表", "dialogue", w=wid)
+    sig = "|".join([cid, loc_id, script_id, str(p.get("character", "")),
                     ",".join(sorted(pl["id"] for pl in e.plugins() if pl["enabled"])),
                     ",".join(e.party_ids())])
-    pending = e.review_entry(loc_id, mod_id, p)
+    pending = e.review_entry(loc_id, script_id, p)
     has_warn = any(i.get("level") == "warn" for i in pending)
     if has_warn and SS.get("review_ack") != sig:
         SS.review_ack = sig
         review_dialog(pending)
     conn = _connector()
     online = conn is not None
-    scene_banner(wid, loc_id)
+    scene_banner(wid, loc_id, e=e, record=record)
     tools = st.columns([0.9, 0.9, 4.6], gap="small")
     with tools[0]:
         scene_map_popover(e, loc_id)
     with tools[1]:
-        scene_detail_popover(wid, loc_id, e, p, sheet, mod_id)
+        scene_detail_popover(wid, loc_id, e, p, sheet, script_id, cid=cid)
     with tools[2]:
         _pv = next((x["name"] for x in wc.POVS if x["id"] == wc.pov_of(w)), "跑团视角")
         _pl = len(e.players())
         _chip = ('<span class="modechip on">在线 · 模型叙事</span>' if online else
                  '<span class="modechip">离线 · 本地规则</span>')
         st.markdown('<div class="sub" style="text-align:right;font-size:.76rem;padding-top:6px">' +
-                    _chip + '叙事视角 · ' + esc(_pv) + (('　·　真人玩家 ' + str(_pl)) if _pl else '') + '</div>',
+                    _chip + esc(_pv) + (('　·　' + esc(e.time_label())) if e.time_label() else '') +
+                    (('　·　真人玩家 ' + str(_pl)) if _pl else '') + '</div>',
                     unsafe_allow_html=True)
+
+    # 从地图面板点了目的地：立刻出发展开一次旅行回合
+    travel_to = str(SS.pop("_travel_to", "") or "")
+    if travel_to:
+        with st.spinner("正在启程……"):
+            res = e.turn("前往" + travel_to, loc_id, connector=conn, module_id=script_id)
+        cv.update_after_turn(cid, res)
+        SS.engines["conv-" + cid] = e
+        SS._flash = ("已抵达「" + travel_to + "」。" if (res.get("travel") or {}).get("arrived")
+                     else "正在前往「" + travel_to + "」。")
+        st.rerun()
+
     left, mid = st.columns([0.66, 3.2], gap="medium")
     with left:
         scene_roster(e, p, sheet, w, loc_id)
     with mid:
-        tabs = st.tabs(["现场", "记忆", "时线", "物品", "模组"])
+        tabs = st.tabs(["现场", "记忆", "时线", "物品", "剧本"])
         with tabs[0]:
             st.markdown('<div class="kicker" style="margin-bottom:6px">DIALOGUE / 现场</div>', unsafe_allow_html=True)
             with st.container(key="scene-chat"):
-                components.html(chat_html(wid, loc_id), height=540, scrolling=True)
-            qs = quick_actions(wid, loc_id)
+                components.html(chat_html(wid, loc_id, e=e, module_id=script_id), height=540, scrolling=True)
+            qs = quick_actions(wid, loc_id, e=e)
             if qs:
                 qcols = st.columns(len(qs))
                 for i, q in enumerate(qs):
                     with qcols[i]:
-                        if st.button(q, key="q-" + wid + "-" + loc_id + "-" + str(i), use_container_width=True):
+                        if st.button(q, key="q-" + cid + "-" + loc_id + "-" + str(i), use_container_width=True):
                             with st.spinner("正在落笔……"):
-                                e.turn(q, loc_id, connector=conn, module_id=mod_id)
+                                res = e.turn(q, loc_id, connector=conn, module_id=script_id)
+                            cv.update_after_turn(cid, res)
+                            SS.engines["conv-" + cid] = e
                             st.rerun()
-            with st.form("act", clear_on_submit=True):
+            with st.form("act-" + cid, clear_on_submit=True):
                 c1, c2 = st.columns([5.2, 1.0])
                 with c1:
                     typed = st.text_input("行动", placeholder="你要做什么？说，或者做。（Enter 提交）",
-                                          label_visibility="collapsed", key="act-text")
+                                          label_visibility="collapsed", key="act-text-" + cid)
                 with c2:
                     sent = st.form_submit_button("执行 →", use_container_width=True)
             if sent and typed.strip():
                 with st.spinner("正在落笔……"):
-                    e.turn(typed.strip(), loc_id, connector=conn, module_id=mod_id)
+                    res = e.turn(typed.strip(), loc_id, connector=conn, module_id=script_id)
+                cv.update_after_turn(cid, res)
+                SS.engines["conv-" + cid] = e
                 st.rerun()
             st.caption("Enter 提交；离线时由本地规则掷骰与写旁白，在线时把世界书、检索到的记忆与最近对话交给模型。")
         with tabs[1]:
@@ -3560,7 +3797,8 @@ def page_scene() -> None:
         with tabs[3]:
             _scene_inventory_panel(e)
         with tabs[4]:
-            _scene_module_panel(wid, w, mod_id)
+            _scene_script_panel(e, w, script_id)
+
 
 def _connector():
     key = SS.get("api_key", "").strip()
@@ -3582,21 +3820,8 @@ def _connector():
 # 九、新手教程 / 说明书
 # =====================================================================
 def _tutorial_fill_example() -> None:
-    """把示例世界写进创作页状态（不直接发布，用户仍可修改与审阅）。"""
-    g = guide.EXAMPLE_WORLD
-    SS["_wb_reset"] = False
-    SS["wb_name"] = g["name"]
-    SS["wb_background"] = g["background"]
-    SS["wb_rules_mode"] = "custom"
-    SS["wb_rules_text"] = g["rules"]
-    SS["_wb_saved_rules_text"] = g["rules"]
-    SS["wb_locations_text"] = g["locations"]
-    SS["wb_legends_text"] = g["legends"]
-    SS["wb_map_mode"] = "text"
-    SS["wb_map_text"] = g["map_text"]
-    SS["wb_map_image"] = {}
-    SS["_wb_saved_ruleset_id"] = "core"
-    SS["wb_ruleset_id"] = "core"
+    """把示例世界转成 v2 创作草稿（不直接发布，用户仍可修改）。"""
+    SS["_tutorial_wb_seed"] = True
     SS["kind"] = "worldbook"
 
 
@@ -3621,11 +3846,13 @@ def _tutorial_quick_start() -> None:
     meta = wc.WORLD_INDEX.get(wid) or {}
     locs = list(meta.get("locations") or [])
     loc_id = str(locs[0]["id"]) if locs else "start"
+    rec = cv.create_conversation(wid, title=(meta.get("name") or "雾港纪事") + " 001")
     SS.w = wid
-    SS.l = loc_id
+    SS.l = rec["loc_id"]
+    SS.c = rec["id"]
     SS.module = ""
     SS.kind = "worldbook"
-    go("scene", w=wid, l=loc_id)
+    go("scene", c=rec["id"], w=wid, l=rec["loc_id"])
 
 
 def page_tutorial() -> None:
@@ -3663,14 +3890,15 @@ def page_tutorial() -> None:
             elif action == "character":
                 if st.button("去做一张角色卡 →", key="tut-character"):
                     go("create", kind="character")
-            elif action == "enter_world":
-                if wc.WORLDS:
-                    _wcols = st.columns(min(3, len(wc.WORLDS)))
-                    for _j, _w in enumerate(wc.WORLDS[:3]):
+            elif action == "dialogue":
+                _mains = [w for w in wc.WORLDS if not w.get("dlc_parent")]
+                if _mains:
+                    _wcols = st.columns(min(3, len(_mains)))
+                    for _j, _w in enumerate(_mains[:3]):
                         with _wcols[_j]:
-                            if st.button("进入《" + _w["name"] + "》", key="tut-enter-" + _w["id"],
+                            if st.button("开启《" + _w["name"] + "》的对话", key="tut-dialogue-" + _w["id"],
                                          use_container_width=True):
-                                go("scene", w=_w["id"], l=_w["locations"][0]["id"])
+                                go("dialogue", w=_w["id"])
                 else:
                     st.caption("还没有世界书。先完成第 1 步，发布后再回来点这里。")
             elif action == "manual":
@@ -3713,14 +3941,243 @@ def page_manual() -> None:
 # =====================================================================
 # 路由
 # =====================================================================
+def _perm_labels() -> list[tuple[str, str, str]]:
+    return list(sm.PERMISSION_LABELS)
+
+
+def _script_studio(wid: str, w: dict) -> None:
+    """在世界书详情右栏保存剧本（挂在当前世界书下，可为主书或 DLC 书）。"""
+    st.markdown('<div class="kicker">NEW SCRIPT / 写一个剧本</div>', unsafe_allow_html=True)
+    st.caption("剧本必须挂在一本世界书下。它只写三幕、钩子、报酬与权限，不重写世界观。")
+    with st.form("script-form-" + wid, clear_on_submit=True):
+        title = st.text_input("剧本名", max_chars=40, placeholder="例如：雾港的第七盏灯", key="scf-title-" + wid)
+        pitch = st.text_area("一句话梗概", height=70, placeholder="谁要什么，谁挡路，代价是什么。", key="scf-pitch-" + wid)
+        scenes = st.text_area("三幕（每行一幕：地点|发生什么）", height=90,
+                              placeholder="旧码头|先过守夜人这一关\n灯塔|灯油只剩最后一夜\n雾里|有人先开了枪",
+                              key="scf-scenes-" + wid)
+        hooks = st.text_area("钩子（每行一条）", height=70, key="scf-hooks-" + wid,
+                             placeholder="守夜人请你查一桩不该发生的失踪")
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            level = st.text_input("等级", value="1–3 级", max_chars=12, key="scf-level-" + wid)
+        with c2:
+            players = st.text_input("人数", value="1–4 人", max_chars=12, key="scf-players-" + wid)
+        with c3:
+            length = st.text_input("时长", value="2 次聚会", max_chars=12, key="scf-length-" + wid)
+        reward = st.text_input("报酬", max_chars=80, placeholder="一盏不灭的灯，以及一个名字。", key="scf-reward-" + wid)
+        st.markdown('<div class="kicker" style="margin-top:6px">PERMISSIONS / 剧本权限</div>', unsafe_allow_html=True)
+        perms: dict[str, bool] = {}
+        pcols = st.columns(2)
+        for i, (key, label, desc) in enumerate(_perm_labels()):
+            with pcols[i % 2]:
+                perms[key] = st.checkbox(label, value=True, help=desc, key="scf-perm-" + key + "-" + wid)
+        dlc_opts = [str(x.get("id")) for x in cv.dlc_worlds_for(wid)]
+        compat: list[str] = []
+        if dlc_opts:
+            compat = st.multiselect("兼容哪些 DLC 世界书（可选）", dlc_opts,
+                                    format_func=lambda x: str((wc.WORLD_INDEX.get(x) or {}).get("name") or x),
+                                    key="scf-dlc-" + wid)
+        submitted = st.form_submit_button("保存剧本", use_container_width=True)
+    if submitted:
+        if not title.strip():
+            st.warning("先给剧本一个名字。")
+            return
+        try:
+            row = sm.add_script(wid, {
+                "title": title.strip(), "pitch": pitch.strip(),
+                "scenes": [x for x in scenes.splitlines() if x.strip()],
+                "hooks": [x for x in hooks.splitlines() if x.strip()],
+                "reward": reward.strip(), "level": level.strip(), "players": players.strip(),
+                "length": length.strip(), "permissions": perms, "dlc_worlds": compat,
+            }, author=profile()["name"])
+            SS._flash = "已把剧本《" + str(row["title"]) + "》挂到《" + str(w.get("name") or "") + "》下。"
+            st.rerun()
+        except Exception as exc:  # noqa: BLE001 - 保存失败给出可读原因
+            st.warning("保存失败：" + str(exc))
+
+
+def _conv_turn_count(rec: dict) -> int:
+    return int(rec.get("turns") or 0)
+
+
+def page_dialogue() -> None:
+    section("DIALOGUES / 对话")
+    st.markdown('<div class="sub" style="color:var(--muted);font-size:.86rem;margin-bottom:10px">'
+                '一场对话 = 主世界书 + 可选 DLC 世界书 + 可选剧本 / DLC 剧本 + 出场人物 + 叙述视角。'
+                '每场对话自动存档（如「雾港纪事 001」），同一本世界书可以开任意多场互不干扰的对话。</div>',
+                unsafe_allow_html=True)
+    convs = _all_conversations()
+    if convs:
+        st.markdown('<div class="kicker" style="margin:4px 0 8px">SAVED DIALOGUES / 继续一场对话</div>',
+                    unsafe_allow_html=True)
+        for rec in convs:
+            cid = str(rec.get("id"))
+            main = str(rec.get("main_world") or "")
+            extras = []
+            if rec.get("dlc_names"):
+                extras.append("DLC：" + "、".join(str(x) for x in rec["dlc_names"]))
+            if rec.get("script_title"):
+                extras.append("剧本：" + str(rec["script_title"]))
+            if rec.get("dlc_script_titles"):
+                extras.append("DLC 剧本：" + "、".join(str(x) for x in rec["dlc_script_titles"]))
+            if rec.get("character_name"):
+                extras.append("人物：" + str(rec["character_name"]))
+            if rec.get("pov"):
+                extras.append("视角：" + next((x["name"] for x in wc.POVS if x["id"] == rec["pov"]), str(rec["pov"])))
+            st.markdown('<div class="dlg-card"><div class="dlg-head"><div><div class="kicker">DIALOGUE / ' +
+                        esc(str(rec.get("updated_at") or "")) + '</div><h3>' + esc(str(rec.get("title") or "未命名对话")) +
+                        '</h3><div class="sub">《' + esc(str(rec.get("main_name") or main)) + '》 · 第 ' +
+                        str(_conv_turn_count(rec) + 1) + ' 回合待续</div></div>'
+                        '<div class="dlg-tags">' + "".join('<span class="chip">' + esc(x) + '</span>' for x in extras) +
+                        '</div></div></div>', unsafe_allow_html=True)
+            bcols = st.columns([1.2, 0.8, 3.0])
+            with bcols[0]:
+                if st.button("继续这场对话 →", key="dlg-go-" + cid, type="primary", use_container_width=True):
+                    e = cv.engine_for(cid)
+                    rec2 = cv.load_conversation(cid) or rec
+                    go("scene", c=cid, w=str(rec2.get("main_world") or ""),
+                       l=str(rec2.get("loc_id") or (e.locations()[0]["id"] if e.locations() else "start")))
+            with bcols[1]:
+                if st.button("删除", key="dlg-del-" + cid, use_container_width=True):
+                    SS["dlg_del_arm"] = cid
+                    st.rerun()
+            with bcols[2]:
+                if SS.get("dlg_del_arm") == cid:
+                    st.warning("删除后这场对话的事件、记忆与存档都会消失，世界书本身不受影响。")
+                    if st.button("确认删除这场对话", key="dlg-del-yes-" + cid, use_container_width=True):
+                        cv.delete_conversation(cid)
+                        _forget_conversation(cid)
+                        SS["dlg_del_arm"] = ""
+                        SS._flash = "已删除对话「" + str(rec.get("title") or "") + "」。"
+                        st.rerun()
+    else:
+        st.markdown('<div class="emptybig"><div class="kicker">DIALOGUE / 还没有对话</div>'
+                    '<h2>先开一场对话。</h2>'
+                    '<p class="lead">挑一本主世界书，可以再夹 DLC 世界书、剧本、DLC 剧本与出场人物；'
+                    '选好叙述视角，夜航就替你建一场有独立存档的对话。没有剧本也能直接开。</p></div>',
+                    unsafe_allow_html=True)
+
+    st.markdown('<div class="kicker" style="margin:16px 0 8px">NEW DIALOGUE / 开一场新对话</div>',
+                unsafe_allow_html=True)
+    if not wc.WORLDS:
+        st.markdown('<div class="empty">书架还是空的。先写一本世界书，才能开对话。</div>', unsafe_allow_html=True)
+        if st.button("去写世界书 →", key="dlg-no-world", type="primary"):
+            go("create")
+        return
+    opens = [str(x.get("id")) for x in wc.WORLDS if not x.get("dlc_parent")] or [str(x.get("id")) for x in wc.WORLDS]
+    if SS.get("dlg-main") not in opens:
+        SS["dlg-main"] = SS.get("w") if SS.get("w") in opens else opens[0]
+
+    def _dlg_reset() -> None:
+        # 主世界书变了，DLC / 剧本等依赖项自动重选
+        for key in list(SS.keys()):
+            if key.startswith(("dlg-dlc-", "dlg-script-", "dlg-dsc-")):
+                SS.pop(key, None)
+
+    st.markdown('<div class="kicker">01 · 主世界书</div>', unsafe_allow_html=True)
+    main = st.selectbox("主世界书", opens, key="dlg-main",
+                        format_func=lambda x: str((wc.WORLD_INDEX.get(x) or {}).get("name") or x),
+                        on_change=_dlg_reset, label_visibility="collapsed")
+    main_meta = wc.WORLD_INDEX.get(main) or {}
+    main_name = str(main_meta.get("name") or "未命名世界")
+
+    st.markdown('<div class="kicker">02 · DLC 世界书（可选）</div>', unsafe_allow_html=True)
+    dlc_opts = [str(x.get("id")) for x in cv.dlc_worlds_for(main)]
+    if dlc_opts:
+        dlc_ids = st.multiselect("DLC 世界书", dlc_opts, key="dlg-dlc-" + main,
+                                 format_func=lambda x: str((wc.WORLD_INDEX.get(x) or {}).get("name") or x),
+                                 label_visibility="collapsed")
+    else:
+        dlc_ids = []
+        st.caption("这本世界书还没有 DLC。可以在世界书详情右栏「写 DLC 世界书」新增一份增量补丁。")
+
+    scripts = sm.scripts_for(main)
+    by_id = {str(x.get("id")): x for x in scripts}
+    st.markdown('<div class="kicker">03 · 剧本（可选）</div>', unsafe_allow_html=True)
+    if scripts:
+        script_opts = [""] + list(by_id)
+        script_id = st.selectbox("剧本", script_opts, key="dlg-script-" + main,
+                                 format_func=lambda x: "不使用剧本，自由开局" if not x else
+                                 str(by_id.get(x, {}).get("title") or x),
+                                 label_visibility="collapsed")
+    else:
+        script_id = ""
+        st.caption("这本世界书下还没有剧本。可以自由开局，或去世界书详情右栏写一个。")
+    script = by_id.get(script_id) or {}
+    perms = sm.normalize_permissions(script.get("permissions"))
+
+    st.markdown('<div class="kicker">04 · DLC 剧本（可选，进对话）</div>', unsafe_allow_html=True)
+    dsc_opts = [str(x.get("id")) for x in cv.dlc_script_candidates(main, dlc_ids)
+                if str(x.get("id")) != script_id]
+    dsc_ids: list[str] = []
+    if dsc_opts:
+        if perms.get("dlc_scripts", True):
+            key = "dlg-dsc-" + main + "-" + str(abs(hash((tuple(dlc_ids), script_id))))
+            dsc_ids = st.multiselect("DLC 剧本", dsc_opts, key=key, label_visibility="collapsed",
+                                     format_func=lambda x: str((sm.get_script(x) or {}).get("title") or x))
+        else:
+            st.caption("当前剧本不允许额外插入 DLC 剧本。")
+    else:
+        st.caption("没有可插入的 DLC 剧本；或先在 DLC 世界书下写一个。")
+
+    st.markdown('<div class="kicker">05 · 出场人物</div>', unsafe_allow_html=True)
+    if perms.get("custom_characters", True):
+        char_opts = [""] + [str(x.get("id")) for x in wc.CHARACTERS]
+        char_id = st.selectbox("出场人物", char_opts, key="dlg-char", label_visibility="collapsed",
+                               format_func=lambda x: "默认旅人（8 / 8 / 2）" if not x else
+                               str((next((c for c in wc.CHARACTERS if str(c.get("id")) == x), {}) or {}).get("name") or x))
+        st.caption("也可以先在「角色」页做一张新卡，再回来选。")
+    else:
+        char_id = ""
+        st.caption("当前剧本不允许自建人物，将以默认「旅人」出场。")
+
+    st.markdown('<div class="kicker">06 · 叙述视角</div>', unsafe_allow_html=True)
+    script_pov = str(script.get("pov") or "")
+    if perms.get("pov_switch", True):
+        pov_ids = [str(x.get("id")) for x in wc.POVS]
+        default_pov = script_pov if script_pov in pov_ids else wc.pov_of(main_meta)
+        pov = st.radio("叙述视角", pov_ids, index=pov_ids.index(default_pov) if default_pov in pov_ids else 0,
+                       horizontal=True, key="dlg-pov-" + main, label_visibility="collapsed",
+                       format_func=lambda x: next((y["name"] for y in wc.POVS if y["id"] == x), x))
+    else:
+        pov = script_pov if script_pov in {str(x.get("id")) for x in wc.POVS} else wc.pov_of(main_meta)
+        st.caption("当前剧本锁定视角：" + next((y["name"] for y in wc.POVS if y["id"] == pov), pov))
+
+    st.markdown('<div class="kicker">07 · 对话存档名</div>', unsafe_allow_html=True)
+    title = st.text_input("对话存档名", max_chars=80, key="dlg-title-" + main, label_visibility="collapsed",
+                          placeholder=main_name + " 001（留空自动编号）")
+    chosen_titles = [str((by_id.get(script_id) or {}).get("title") or "")] if script_id else []
+    chosen_titles += [str((sm.get_script(x) or {}).get("title") or x) for x in dsc_ids]
+    summary = "主书《" + main_name + "》"
+    if dlc_ids:
+        summary += " · DLC " + "、".join(str((wc.WORLD_INDEX.get(x) or {}).get("name") or x) for x in dlc_ids)
+    summary += " · 剧本 " + ("、".join(chosen_titles) if chosen_titles else "自由开局")
+    summary += " · " + (next((c["name"] for c in wc.CHARACTERS if str(c.get("id")) == char_id), "默认旅人") if char_id else "默认旅人")
+    summary += " · " + next((y["name"] for y in wc.POVS if y["id"] == pov), pov)
+    st.markdown('<div class="card" style="padding:10px 14px"><div class="sub" style="font-size:.82rem">' +
+                esc(summary) + '</div></div>', unsafe_allow_html=True)
+    if st.button("开始这场对话 →", key="dlg-create", type="primary", use_container_width=True):
+        try:
+            rec = cv.create_conversation(main, dlc_ids=dlc_ids, script_id=script_id,
+                                         dlc_script_ids=dsc_ids, character_id=char_id, pov=pov,
+                                         title=title.strip())
+        except Exception as exc:  # noqa: BLE001 - 创建失败给出可读原因
+            st.error("开不了这场对话：" + str(exc))
+        else:
+            SS.c = rec["id"]
+            SS.w = main
+            SS.l = rec["loc_id"]
+            SS.engines.pop("conv-" + rec["id"], None)
+            SS._flash = "已开启《" + str(rec["title"]) + "》。"
+            go("scene", c=rec["id"], w=main, l=rec["loc_id"])
+
+
 PAGES = {
     "hall": page_hall,
     "worlds": page_worlds,
     "world": page_world,
     "chars": page_chars,
-    "rules": page_rules,
-    "mods": page_mods,
-    "plugins": page_plugins,
+    "dialogue": page_dialogue,
     "create": page_create,
     "tutorial": page_tutorial,
     "manual": page_manual,
@@ -3736,6 +4193,8 @@ if not SS.get("_booted"):
         SS.w = _qp.get("w")
     if _qp.get("l"):
         SS.l = _qp.get("l")
+    if _qp.get("c"):
+        SS.c = _qp.get("c")
     if _qp.get("page") in PAGES:
         SS.page = _qp.get("page")
     SS._booted = True
@@ -3743,7 +4202,9 @@ if not SS.get("_booted"):
 sidebar_nav()
 topbar()
 
-if SS.page in ("world", "scene") and SS.get("w") not in wc.WORLD_INDEX:
+if SS.page == "world" and SS.get("w") not in wc.WORLD_INDEX:
+    SS.page = "hall"
+if SS.page == "scene" and not (SS.get("c") or SS.get("w") in wc.WORLD_INDEX):
     SS.page = "hall"
 try:
     PAGES.get(SS.page, page_hall)()

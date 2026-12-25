@@ -148,16 +148,16 @@ def test_party_persists_and_limits_narration_cast(tmp_path: Path) -> None:
 
 
 def test_ruleset_and_module_reach_prompt(tmp_path: Path, monkeypatch) -> None:
-    """规则书与模组不能只是界面摆设：都要进 DM 的系统提示词。"""
+    """规则书与剧本不能只是界面摆设：都要进 DM 的系统提示词。"""
     eng = _engine(tmp_path)
     monkeypatch.setattr(wc, "load_profile", lambda: {"ruleset": "grim"})
     prompt = eng.system_prompt("tavern")
     assert "【当前规则书】" in prompt and "灰烬低魔" in prompt
     assert "自动掷骰" in prompt and "不得改写" in prompt
     module_prompt = eng.system_prompt("tavern", "seven-lamps")
-    assert "【当前模组】" in module_prompt and "七盏灯" in module_prompt
+    assert "【当前剧本】" in module_prompt and "七盏灯" in module_prompt
     assert "三幕" in module_prompt and "王座厅" in module_prompt
-    assert "【当前模组】" not in eng.system_prompt("tavern", "well-seven"), "跨世界模组不应注入"
+    assert "【当前剧本】" not in eng.system_prompt("tavern", "well-seven"), "跨世界剧本不应注入"
     opening = wc.opening_line(eng, "tavern", "seven-lamps")
     assert "七盏灯" in opening, "带模组开局时，开场要带出模组引子"
 
@@ -182,12 +182,12 @@ def test_character_card_applies_stats_and_gear(tmp_path: Path) -> None:
 
 
 def test_review_entry_flags_conflicts(tmp_path: Path) -> None:
-    """入场检查要能发现跨世界模组、跨世界角色卡、重名与插件重复，且不拦人。"""
+    """入场检查要能发现跨世界剧本、跨世界角色卡、重名与插件重复，且不拦人。"""
     eng = _engine(tmp_path)
     profile = {"name": "赛拉", "character": "跑井人", "ruleset": "core", "color": "#e8c372"}
     issues = eng.review_entry("tavern", "well-seven", profile)
     titles = " ".join(i["title"] for i in issues)
-    assert "模组不属于这本世界书" in titles
+    assert "剧本不属于这本世界书" in titles
     assert "角色卡来自另一本世界" in titles
     assert "重名" in titles
 
@@ -326,7 +326,7 @@ def test_map_data_prefers_author_text_and_image_maps(tmp_path: Path) -> None:
     eng.meta["map"] = {"mode": "image", "image": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="}
     md = eng.map_data()
     assert md.get("generated") is True
-    assert "image" not in md and md.get("source") is None
+    assert "image" not in md and md.get("source") == "vector", "无效图片应回落到向量节点地图"
 
 
 def test_povs_change_prompt_and_offline_narration(tmp_path: Path) -> None:

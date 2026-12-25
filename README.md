@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/code-MIT-2f6f5e?style=flat-square)](LICENSE)
 [![Docs: CC BY 4.0](https://img.shields.io/badge/docs-CC%20BY%204.0-c95942?style=flat-square)](LICENSE-DOCS)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-b08a4f?style=flat-square)](pyproject.toml)
-[![Tests: 165](https://img.shields.io/badge/tests-165%20passed-6fa98c?style=flat-square)](tests)
+[![Tests: 170](https://img.shields.io/badge/tests-170%20passed-6fa98c?style=flat-square)](tests)
 [![DSH Plugin](https://img.shields.io/badge/DSH-plugin-e4775e?style=flat-square)](dsh-plugin)
 [![GitHub](https://img.shields.io/badge/GitHub-aA111111aa28%2Fnightvoyage-2f2a24?style=flat-square&logo=github)](https://github.com/aA111111aa28/nightvoyage)
 [![Live Site](https://img.shields.io/badge/Pages-live-2f6f5e?style=flat-square&logo=githubpages)](https://aa111111aa28.github.io/nightvoyage/)
-[![Release](https://img.shields.io/badge/release-v1.0.7-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.7)
+[![Release](https://img.shields.io/badge/release-v2.0.0-b08a4f?style=flat-square)](https://github.com/aA111111aa28/nightvoyage/releases/tag/v2.0.0)
 
 > 这是「夜航」的开源版本：引擎、DSH 插件、桌面端、Android 端和网站全部放进同一个仓库，许可证是宽松的 MIT（代码）+ CC BY 4.0（文档与图片）。
 
@@ -22,11 +22,11 @@
 | 部分 | 位置 | 是什么 |
 | --- | --- | --- |
 | **空间记忆引擎** | [src/spatial_memory](src/spatial_memory) | 纯 Python 库：嵌套空间、实体、事件流水、单边双权重、可剪枝记忆树。零服务依赖，只用 pydantic |
-| **夜航 · 世界书** | [app_world.py](app_world.py) / [app.py](app.py) | Streamlit 世界书应用：内容工坊（导入剧本 / PDF / 模组、AI 帮写）、写世界、捏角色、D20 自动检定、进场叙事、记忆与时间线。离线规则可玩，填 Key 后接在线模型 |
+| **夜航 · 世界书** | [app_world.py](app_world.py) / [app.py](app.py) | Streamlit 世界书应用 v2：主世界书 → DLC 世界书 → 剧本 → 对话；单框创作由 AI/本地拆成草稿；D20 自动检定、多层节点地图、记忆工作台、八插件与时间。离线规则可玩，填 Key 后接在线模型 |
 | **DSH 插件** | [dsh-plugin](dsh-plugin) | 把引擎装进 DeepSeek Harness 的六个工具：status / remember / recall / relate / inspect / forget |
 | **手机端** | [android](android) | 原生 WebView 壳 + 随包离线 SPA（不用 Streamlit），另可一键部署到 GitHub Pages |
 
-桌面版用 **pywebview + WebView2** 做成独立窗口（不是浏览器标签页），Android 版是独立 APK。两边都出厂为空书架：没有内置世界书、模组和角色，只保留 **核心 D20** 一套规则与七个官方提示词插件。空书架怎么变出一局？创作页的 **内容工坊** 可以把剧本、设定集、PDF 或模组拆成「世界书 + 角色 + 规则书 + 模组」，也可以只写一句构想让 AI 起稿。
+桌面版用 **pywebview + WebView2** 做成独立窗口（不是浏览器标签页），Android 版是独立 APK（当前为 1.0.4，对齐桌面 v1.0.7 体验；v2 桌面先落地，手机随后同步）。两边都出厂为空书架：没有内置世界书、剧本和角色，只保留 **核心 D20** 一套规则与八个官方插件。空书架怎么变出一局？在「创作」页选主世界书 / DLC 世界书 / 剧本 / 角色，把一段设定贴进大框，点「拆成草稿」；填了 Key 会先由 AI 拆栏，没有 Key 时本地规则兜底，预览里逐栏修改后再发布。
 
 ## 为什么不是「把聊天记录全塞进上下文」
 
@@ -49,35 +49,31 @@
 
 ## 截图
 
-**独立窗口启动画面**
+**创作页 v2：单框输入，拆成草稿后逐栏修改**
 
-![启动画面](docs/world/ui-check/32-exe-brand-splash.png)
+![创作页 v2](docs/world/ui-check/50-v200-create.png)
 
-**空书架大厅（出厂状态）**
+**对话页 v2：七步创建一场独立存档的对话**
 
-![世界大厅](docs/world/ui-check/42-v106-hall-empty.png)
+![对话七步](docs/world/ui-check/51-v200-dialogue.png)
 
-| 新手教程 | 带图说明书 |
+| 场景 v2（八插件 / 时间 / 五页签） | 第二回合（D20 与旁白） |
 | --- | --- |
-| ![新手教程](docs/world/ui-check/28-tutorial.png) | ![说明书](docs/world/ui-check/29-manual.png) |
+| ![场景 v2](docs/world/ui-check/52-v200-scene.png) | ![第二回合](docs/world/ui-check/53-v200-turn2.png) |
 
-| 场景主栏 | 记忆页签（分数 / 权重 / 回合） |
+| 独立窗口启动画面 | v2.0.0 独立窗口大厅 |
 | --- | --- |
-| ![场景与地图](docs/world/ui-check/41-v106-scene.png) | ![记忆](docs/world/ui-check/38-v105-memory.png) |
+| ![启动画面](docs/world/ui-check/32-exe-brand-splash.png) | ![v2 独立窗口大厅](docs/world/ui-check/54-v200-exe-hall.png) |
 
-| 规则（只保留核心 D20） | 创作页（内容工坊后置） |
+**v2.0.0 exe 里的对话页：空对话列表与七步向导入口**
+
+![v2 exe 对话页](docs/world/ui-check/55-v200-exe-dialogue.png)
+
+| 记忆工作台 | 高对比界面 |
 | --- | --- |
-| ![规则](docs/world/ui-check/30-rules.png) | ![创作页](docs/world/ui-check/39-v105-create.png) |
+| ![记忆工作台](docs/world/ui-check/44-v107-memory-workbench.png) | ![高对比界面](docs/world/ui-check/45-v107-me-contrast.png) |
 
-| 内容工坊 · AI 帮写 | 内容工坊 · 导入与预览 |
-| --- | --- |
-| ![内容工坊 AI 帮写](docs/world/ui-check/34-forge-ai.png) | ![内容工坊导入预览](docs/world/ui-check/35-forge-import.png) |
-
-| D20 优势检定 | 记忆工作台（固定 / 归档 / 改写） | 高对比界面 |
-| --- | --- | --- |
-| ![D20 优势检定](docs/world/ui-check/43-v107-dice-advantage.png) | ![记忆工作台](docs/world/ui-check/44-v107-memory-workbench.png) | ![高对比界面](docs/world/ui-check/45-v107-me-contrast.png) |
-
-> 这些截图来自 Windows 独立窗口、浏览器源码版与 v1.0.5–v1.0.7 验收。旧版内置世界的截图不在公开仓库里。
+> 这组截图来自 v2.0.0 浏览器源码版验收、v2.0.0 独立窗口冒烟（54 / 55）与 v1.0.5–v1.0.7 的界面偏好截图；旧版内置世界的截图不在公开仓库里。
 
 ## 快速开始
 
@@ -125,19 +121,21 @@ streamlit run app_world.py
 python run_desktop.py
 ```
 
-- **不填 API Key 也能玩**：世界书、角色、D20 自动检定、事件、记忆、时线、离线旁白全部可用并落盘。
-- **D20 自动检定**：描述行动时引擎按关键词判定属性（体质 / 理智 / 声望），自动掷 d20 + 属性对抗难度（10 / 13 / 16），把点数、合计与成败写进场景里的骰子卡；失败扣对应属性，大失败再扣声望，属性归零可以休整恢复。v1.0.7 起行动里写「优势 / 劣势」会自动掷两次取高 / 取低，骰子卡同时列出两次骰面；引擎 API 还支持指定属性与自定义难度（5–30）。
-- **场景主栏**：现场 / 记忆 / 时线 / 物品 / 模组五个页签；记忆卡显示检索分、关系权重、回合与地点，时线按事件倒序；地图与移动在「地图」浮层，角色面板、插件与重开在「详情」浮层。记忆页签下方的**记忆工作台**可以改写正文、固定（不衰减、绕过权重与分数门槛）或归档（默认不进检索、可恢复）。
-- **离线旁白回声**：离线时旁白会回引玩家行动里的关键词与当前模组，再拼地点氛围与 NPC 台词；场景右上角显示「在线 · 模型叙事」或「离线 · 本地规则」。
-- **场景可用性**：行动框与快捷句在 1440×900 首屏内；回合数随行动从 1 递增；队伍为空这类 info 级入场提示不再弹窗，只有角色卡跨世界、模组挂错书等 warn 级冲突才弹「入场检查」；聊天锚定在本回合玩家动作而不是被滚到底截断；占位符直接写明 Enter 提交。
-- **v1.0.7 记忆与可访问性**：记忆工作台支持改写 / 固定 / 归档；记忆流水对同一 id 追加更新，从 `memories.jsonl` 重建能带回编辑、固定、归档与墓碑状态；「我」页的 INTERFACE 可切换奶油纸 / 高对比、标准 / 大号字、完整 / 减弱动效，偏好写入用户目录、重启后保留；模型 Base URL 与模型名在「高级 · 接口地址与模型」里配置；任何页面异常会显示可恢复错误卡，不再整页白屏。
-- **存档**：「我」页可导出全部存档（.zip）或打开本机 data 目录；新手教程可一键用示例世界《雾港纪事》开第一局。
-- **填 Key 才接在线模型**：在「我」页的 MODEL 一段填 OpenAI 兼容的 Key，展开「高级 · 接口地址与模型」可改 Base URL 与模型名；Key 只留在当前会话或本机用户目录，不进入仓库，也不会被打包。
-- **内容工坊**：在「创作」页上传或粘贴剧本、设定集、模组（`.txt` / `.md` / `.json` / `.pdf`，上限 8 MB），本地规则会拆成「世界书 + 角色 + 规则书 + 模组」；也可以选一种类型、写一句构想让 AI 起一份草稿（没有 Key 时走离线模板）。解析结果先预览，可分别填入表单修改，也可勾选确认后一键发布整套跑团包。详见 [docs/CONTENT-FORGE.md](docs/CONTENT-FORGE.md)。
-- **出厂空书架**：世界书、角色卡、模组都由你在「创作」里写；新手教程里有一键示例《雾港纪事》可以照抄；也可以直接用内容工坊从现成团本开始。
-- **数据在哪里**：Windows 版在 exe 同目录的 `data/`；源码运行在仓库根目录的 `data/`。删掉某个世界的 `data/worlds/<id>/` 等于重置那个世界。
+- **v2.0 结构**：**主世界书 → DLC 世界书（可选）→ 剧本（可选）→ 对话**。v1 的「模组」更名为「剧本」并必须挂在某本世界书下；不再有独立的规则页、模组页与插件页，规则是本书里的条目，八个插件开关按世界保存。
+- **对话是唯一入口**：「对话」页上半是存档列表，下半是七步创建向导：主世界书 → DLC 世界书 → 剧本 → DLC 剧本 → 出场人物 → 叙述视角 → 对话存档名。留空自动编号（如「雾港纪事 001」）；同一本主书可以开任意多场互不干扰的对话，每场有独立的事件、记忆、物品、时间与地图解锁。删除对话会连同该对话目录一起移除。
+- **D20 自动检定**：描述行动时引擎按关键词判定属性（体质 / 理智 / 声望），自动掷 d20 + 属性对抗难度（10 / 13 / 16），把点数、合计与成败写进场景里的骰子卡；失败扣对应属性，大失败再扣声望，属性归零可以休整恢复。行动里写「有优势 / 处于劣势」会掷两次取高 / 取低，骰子卡同时列出两次骰面。
+- **多层节点地图**：默认有地形、气候、政区、路线四层，地点是节点、节点间有方向与距离；探索、抵达或提到某地会逐步解锁节点。作者可另填一段文字地图显示在地图面板上方；世界书详情页的「地图」标签可切换图层。
+- **场景主栏**：顶部横幅显示世界名、地点、回合、时间（第几日 / 几点 / 季节）、剧本 / DLC 与在场角色；左栏角色卡与队伍；右栏现场 / 记忆 / 时线 / 物品 / 剧本五个页签。地图与移动在「地图」浮层，角色面板、八个插件与重开在「详情」浮层。记忆页签下方的**记忆工作台**可以改写正文、固定（不衰减、绕过权重与分数门槛）或归档（默认不进检索、可恢复）。
+- **时间与旅行**：时间插件默认开启，第 1 日 08:00 初秋，每回合推进 10 分钟、每次旅行额外 15 分钟，30 天换季。写「去灯塔广场」或点地图 / 快捷行动中的地点，引擎按路线逐段推进，走完最后一格才抵达。
+- **剧本与 DLC**：剧本有梗概、三幕、钩子、报酬、等级 / 人数 / 时长，以及四项权限（自定义开局 / 自建人物 / 额外 DLC 剧本 / 切换叙述视角）与可选 AI 校验。DLC 世界书是主书的增量补丁，同名内容以主书为准，不能单独开对话，但可以携带自己的剧本。
+- **单框创作**：「创作」页只有四类：主世界书 / DLC 世界书 / 剧本 / 角色。把设定或团本贴进大框，点「拆成草稿」：有 Key 时先请 AI 拆栏，没有 Key 时本地规则拆分；草稿出现在可编辑的预览里，改好再发布。发布世界书前会先过本地或 AI 审阅。
+- **离线可玩**：不填 API Key 也能创建世界、开对话、掷骰、写旁白、记事件、检索记忆并落盘；离线时旁白会回引玩家行动关键词与当前剧本。场景右上角显示「在线 · 模型叙事」或「离线 · 本地规则」。
+- **在线叙事与可访问性**：在「我」页填 OpenAI 兼容的 Key，展开「高级 · 接口地址与模型」可改 Base URL 与模型名；Key 只留在当前会话或本机用户目录，不进入仓库，也不会被打包。INTERFACE 可切换奶油纸 / 高对比、标准 / 大号字、完整 / 减弱动效；任何页面异常会显示可恢复错误卡，不再整页白屏。
+- **存档与导出**：「我」页可导出全部存档（.zip，包含 `worlds/`、`conversations/`、`scripts.json`、`community/items.json` 与 `profile.json`）或打开本机 data 目录；新手教程可一键用示例世界《雾港纪事》开第一局。
+- **出厂空书架**：世界书、角色、剧本都由你在「创作」里写；新手教程里有一键示例《雾港纪事》可以照抄。旧版 v1 数据（含模组）会在读取时自动迁移为剧本。
+- **数据在哪里**：Windows 版在 exe 同目录的 `data/`；源码运行在仓库根目录的 `data/`。世界书在 `data/worlds/<id>/`，剧本在 `data/scripts.json`，每场对话在 `data/conversations/<id>/`。
 
-- **下载 Windows 独立窗口版**：[NightVoyage-Worldbook-Windows-1.0.7.zip](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.7/NightVoyage-Worldbook-Windows-1.0.7.zip)（约 119 MB；解压后运行 `夜航世界书/夜航世界书.exe`，需要 WebView2 Runtime）。
+- **下载 Windows 独立窗口版**：[NightVoyage-Worldbook-Windows-2.0.0.zip](https://github.com/aA111111aa28/nightvoyage/releases/download/v2.0.0/NightVoyage-Worldbook-Windows-2.0.0.zip)（解压后运行 `夜航世界书/夜航世界书.exe`，需要 WebView2 Runtime）。
 
 打包 Windows exe 见 [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md)（PyInstaller onedir + pywebview；必须连 `_internal/` 一起分发）。
 
@@ -159,7 +157,7 @@ python run_desktop.py
 ### 4. 手机端（Android / GitHub Pages）
 
 - **在线体验**：[https://aa111111aa28.github.io/nightvoyage/](https://aa111111aa28.github.io/nightvoyage/)（仓库 Pages 工作流见 [.github/workflows/pages.yml](.github/workflows/pages.yml)）。网页版把世界和记忆存在浏览器 `localStorage`，不需要服务器。
-- **Android APK**：WebView 壳 + 同样的离线 SPA，**1.0.3 起为完整版，1.0.4 对齐桌面 v1.0.7 体验**：世界书六栏与可选地图、角色、核心 D20 自动检定（含优势 / 劣势，两次取高 / 取低）、场景记忆与时间线、**记忆工作台（改写 / 固定 / 归档）**、模组（三幕推进）、七个可开关插件（物品栏 / 地图 / 角色面板 / 世界输入 / 时线 / 动态视觉 / 人味语感）、物品栏、世界设定、**界面偏好（高对比 / 大号字 / 减弱动效）**、新手教程、说明书与本地存档全部离线可玩；支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。当前 Release 可直接下载已签名安装包 [NightVoyage-Worldbook-Android-1.0.4.apk](https://github.com/aA111111aa28/nightvoyage/releases/download/v1.0.7/NightVoyage-Worldbook-Android-1.0.4.apk)（14,520,803 字节，约 14 MB，Android 7.0+；v2 / v3 签名，与 1.0.3 同一把密钥，可直接覆盖升级）。1.0.3 的签名包仍保留在 [v1.0.7 Release](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.7) 里作回退；GitHub Pages 网页版同步为 1.0.4。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
+- **Android APK**：WebView 壳 + 同样的离线 SPA，**1.0.3 起为完整版，1.0.4 对齐桌面 v1.0.7 体验**：世界书六栏与可选地图、角色、核心 D20 自动检定（含优势 / 劣势，两次取高 / 取低）、场景记忆与时间线、**记忆工作台（改写 / 固定 / 归档）**、模组（三幕推进）、七个可开关插件（物品栏 / 地图 / 角色面板 / 世界输入 / 时线 / 动态视觉 / 人味语感）、物品栏、世界设定、**界面偏好（高对比 / 大号字 / 减弱动效）**、新手教程、说明书与本地存档全部离线可玩；支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。当前 Release 可直接下载已签名安装包 [NightVoyage-Worldbook-Android-1.0.4.apk](https://github.com/aA111111aa28/nightvoyage/releases/download/v2.0.0/NightVoyage-Worldbook-Android-1.0.4.apk)（14,520,803 字节，约 14 MB，Android 7.0+；v2 / v3 签名，与 1.0.3 同一把密钥，可直接覆盖升级）。1.0.3 的签名包仍保留在 [v1.0.7 Release](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.7) 里作回退；GitHub Pages 网页版同步为 1.0.4。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
 - **手机上玩**：不需要联网也能建世界、写模组、开关插件、掷 D20、看记忆与时间线；填模型 API Key 后解锁在线叙事。内容工坊（导入剧本/PDF 与 AI 帮写）目前只在桌面版，手机上用「创作」页手写世界书与模组。
 
 ## 仓库结构
@@ -167,10 +165,13 @@ python run_desktop.py
 ```text
 .
 ├── src/spatial_memory/        # 通用空间记忆引擎（Python 包）
-├── tests/                     # 165 项 pytest 回归；示例世界只存在于 tests/sample_world_source.py
-├── app_world.py               # 夜航·世界书 Streamlit 应用（世界书 / 场景 / 教程 / 说明书）
+├── tests/                     # 170 项 pytest 回归；示例世界只存在于 tests/sample_world_source.py
+├── app_world.py               # 夜航·世界书 Streamlit 应用 v2（世界书 / 对话 / 场景 / 创作 / 教程 / 说明书）
 ├── app.py                     # 早期记忆引擎测试面板
-├── content_forge.py           # 内容工坊：导入剧本 / PDF / 模组，AI 帮写，四件套拆分
+├── content_forge.py           # 单框创作：原文由 AI 或本地规则拆成世界书 / 剧本 / 角色草稿
+├── world_map.py               # 多层向量节点地图：节点 / 边 / 图层 / 路径 / 解锁
+├── script_store.py            # 剧本仓库（data/scripts.json）：权限、DLC 兼容、AI 校验
+├── conversations.py           # 对话：主书 + DLC + 剧本 + 人物 + 视角，独立目录与引擎
 ├── game_loop.py / world_core.py / world_audit.py / community.py / humanizer.py / llm_connector.py
 ├── run_desktop.py             # Windows 独立窗口启动器（pywebview + 子进程 Streamlit）
 ├── run_desktop.spec           # PyInstaller 打包配置
@@ -185,7 +186,7 @@ python run_desktop.py
 ## 测试与基准
 
 ```bash
-# 引擎 + 应用回归（165 项）
+# 引擎 + 应用回归（170 项）
 pip install -r requirements.txt
 pip install pytest
 pytest -q
@@ -199,7 +200,7 @@ python scripts/bench_100k.py --events 100000
 
 - 测试夹具：`tests/conftest.py` 会把 `tests/sample_world_source.py` 中保留的示例世界注入到 `test_world` / `test_community` / `test_humanizer` / `test_d20` / `test_memory_workbench`，所以产品仓库是空书架、回归测试仍覆盖多世界逻辑。
 - 插件端到端：真实启动 `dsh-plugin/bridge.py`，覆盖写入、检索、权重不对称、墓碑、关闭重开、SQLite 损坏后的 JSONL 重建。
-- 当前工作副本：165 项 pytest 全绿；插件 4 项 node 测试全过。
+- 当前工作副本：170 项 pytest 全绿（含 tests/test_v2.py 的 5 条 v2 专项）；插件 4 项 node 测试全过。
 
 ## 文档
 
@@ -207,8 +208,8 @@ python scripts/bench_100k.py --events 100000
 | --- | --- |
 | [docs/API.md](docs/API.md) | World / MemoryTree / RelationGraph / EventLog / SQLite 持久化 / 配置 |
 | [docs/ENGINE-MEMORY.md](docs/ENGINE-MEMORY.md) | 把长期记忆装进引擎的实测：6,370 → 190–440 tokens |
-| [docs/WORLDBOOK.md](docs/WORLDBOOK.md) | 世界书应用的页面、玩法、世界书六栏（含可选地图）、插件、记忆工作台、界面偏好、存档与边界 |
-| [docs/CONTENT-FORGE.md](docs/CONTENT-FORGE.md) | 内容工坊：导入剧本 / PDF / JSON，AI 帮写，四件套预览与发布 |
+| [docs/WORLDBOOK.md](docs/WORLDBOOK.md) | v2 世界书应用：主书 / DLC / 剧本 / 对话、多层地图、八插件、记忆工作台、存档与边界 |
+| [docs/CONTENT-FORGE.md](docs/CONTENT-FORGE.md) | 单框创作：原文拆分、AI / 本地草稿、预览修改与发布 |
 | [docs/API-KEY-CHECKLIST.md](docs/API-KEY-CHECKLIST.md) | 填 Key 的 30 秒自检清单与常见报错 |
 | [docs/BUILD-EXE-GUIDE.md](docs/BUILD-EXE-GUIDE.md) | Windows 独立窗口 exe 打包与验收 |
 | [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md) | Android 手工工具链打包、签名与已知边界 |

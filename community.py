@@ -172,6 +172,10 @@ def _register_world(item: dict, data: dict) -> None:
     meta.setdefault("accent2", "#7fb4e6")
     meta.setdefault("pov", "ttrpg")
     meta.setdefault("companions", [])
+    if data.get("dlc_parent"):
+        meta["dlc_parent"] = str(data.get("dlc_parent") or "")[:60]
+    if isinstance(data.get("scripts"), list):
+        meta["scripts"] = [dict(x) for x in data["scripts"] if isinstance(x, dict) and x.get("id")]
     # 世界书只写世界观：背景、规则、地点、传说四栏都保留下来，
     # 并确保 meta["locations"] 与 worldbook["locations"] 是同一份清单。
     book = dict(meta.get("worldbook") or {})
@@ -273,6 +277,10 @@ def _register_module(item: dict, data: dict) -> None:
         "hooks": data.get("hooks") or [],
         "scenes": data.get("scenes") or [],
         "reward": data.get("reward") or "一段没人记得的往事。",
+        "permissions": data.get("permissions") if isinstance(data.get("permissions"), dict) else {},
+        "dlc_worlds": data.get("dlc_worlds") if isinstance(data.get("dlc_worlds"), list) else [],
+        "ai_check": data.get("ai_check") if isinstance(data.get("ai_check"), dict) else None,
+        "pov": data.get("pov") or "",
         "custom": True,
         "author": item.get("author", ""),
     })
