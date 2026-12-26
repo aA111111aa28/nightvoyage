@@ -13,18 +13,18 @@
   setTimeout(hide, 1500);
 })();
 
-/* 夜航 · 世界书 — Android 完整版（离线优先，原生桥接可选） */
+/* 夜航 · 世界书 — Android 完整版 v2（离线优先，原生桥接可选） */
 (function () {
   'use strict';
 
-  var KEY = 'nightvoyage.android.v1';
+  var APP_VERSION = '2.0.0';
+  var KEY = 'nightvoyage.android.v2';
+  var OLD_KEY = 'nightvoyage.android.v1';
   var NAV = [
     { route: 'home', ico: '厅', label: '世界大厅' },
     { route: 'worlds', ico: '书', label: '世界书' },
     { route: 'chars', ico: '角', label: '角色' },
-    { route: 'rules', ico: '规', label: '规则' },
-    { route: 'mods', ico: '模', label: '模组' },
-    { route: 'plugins', ico: '插', label: '插件' },
+    { route: 'dialogue', ico: '话', label: '对话' },
     { route: 'create', ico: '创', label: '创作' },
     { route: 'tutorial', ico: '学', label: '新手教程' },
     { route: 'manual', ico: '典', label: '说明书' },
@@ -45,54 +45,44 @@
     ['代价', '受伤扣体质；目睹不可名状之物扣理智；当众许诺又反悔扣声望。'],
     ['归零', '属性归零不等于死亡：体质归零是「倒下」，由同伴决定救不救；理智归零是「被世界改写」。']
   ];
+  var POVS = [
+    { id: 'first', name: '第一人称' }, { id: 'second', name: '第二人称' },
+    { id: 'third', name: '第三人称' }, { id: 'ttrpg', name: '跑团视角' }
+  ];
+  var LAYER_KINDS = [
+    { id: 'terrain', name: '地形图' }, { id: 'climate', name: '气候图' },
+    { id: 'region', name: '政区图' }, { id: 'route', name: '路线图' }
+  ];
+  var PLUGINS = [
+    { id: 'inventory', icon: '🎒', name: '物品栏', desc: '把角色在旅途中捡到的物件、信物、钥匙记在案上，跨地点保留。', def: true },
+    { id: 'map', icon: '🗺️', name: '地图', desc: '多层向量节点地图：地形、气候、政区、路线；走过的地点会被点亮，旅行沿路径推进。', def: true },
+    { id: 'sheet', icon: '🛡️', name: '角色面板', desc: '体质、理智、声望三条状态；受伤会真的扣，倒下后可以休整。', def: true },
+    { id: 'worldinput', icon: '📜', name: '世界输入', desc: '往世界书里投一条设定或事件，引擎会把它当事实记住，后续叙事会用。', def: true },
+    { id: 'timeline', icon: '🕯️', name: '时线', desc: '按回合记录世界发生了什么，可回看每一回合的事件流水。', def: true },
+    { id: 'sceneart', icon: '🌫️', name: '动态视觉', desc: '场景面板上一层会呼吸的氛围光，不依赖三方服务，离线也动。', def: true },
+    { id: 'time', icon: '⌛', name: '时间', desc: '第 1 日 08:00 初秋开始；每回合 +10 分钟，旅行 +15 分钟，30 天换季。', def: true },
+    { id: 'voice', icon: '💬', name: '人味语感', desc: '把模型写得像模板的句子润一遍：去翻译腔、去套话、长短句交错，句尾落在具体的动作或物件上。', def: false }
+  ];
   var EXAMPLE = {
     name: '雾港纪事',
-    background: '这是一座被潮汐与雾包围的自由港，船东、商会与守夜人轮流坐庄。表面上人人敬神，暗地里都替各自的账本办事。这里低魔而保守，魔法稀有而昂贵，施法要拿记忆作抵押。\n\n但外来的施法者在城里横行，街头偶尔能见到术士，教会对峙睁一只眼闭一只眼。',
+    background: '这是一座被潮汐与雾包围的自由港，船东、商会与守夜人轮流坐庄。低魔，规则只写世界的魔法浓度。潮汐决定哪一层城区可通行：退潮时露出第二层城区，涨潮时它重新沉入水下。',
     rules: '低魔：魔法稀有而昂贵，施法要付出记忆作代价。\n魔法等级：一至三星是街头术士，四星以上被教会登记。\n魔法观：教会视未被登记的力量为异端。',
     locations: [
       { name: '旧码头', desc: '木桩上挂着一排生锈的灯', hook: '守夜人说，昨晚有人从水里爬上来' },
       { name: '灯塔广场', desc: '雾里只有一盏灯亮着', hook: '灯油只剩最后一夜' },
       { name: '雾里石阶', desc: '石阶一直往下，消失在潮声里', hook: '台阶尽头有人放了一双湿鞋' }
     ],
-    legends: ['三百年前，雾港的灯塔第一次没有亮。', '潮水退去时，沙滩上多了一排不是人的脚印。'],
-    map: { mode: 'text', text: '旧码头在北，灯塔广场在东；断桥把两片城区分开，雾里只有一条石阶能下到水边。' }
-  };
-
-  var PLUGINS = [
-    { id: 'inventory', icon: '🎒', name: '物品栏', desc: '把角色在旅途中捡到的物件、信物、钥匙记在案上，跨地点保留。' },
-    { id: 'map', icon: '🗺️', name: '地图', desc: '把世界地点画成可读的地图；当前地点高亮，用户世界没配图时按地点自动生成。' },
-    { id: 'sheet', icon: '🛡️', name: '角色面板', desc: '体质、理智、声望三条状态，外加身份标签；受伤会真的扣。' },
-    { id: 'worldinput', icon: '📜', name: '世界输入', desc: '往世界书里投一条设定或事件，引擎会把它当事实记住，后续叙事会用。' },
-    { id: 'timeline', icon: '🕯️', name: '时线', desc: '按回合记录世界发生了什么，可回看到第几天、哪一回合。' },
-    { id: 'sceneart', icon: '🌫️', name: '动态视觉', desc: '按世界与地点生成一层会呼吸的场景氛围画面，不依赖三方服务，离线也动。' },
-    { id: 'voice', icon: '💬', name: '人味语感', desc: '把模型写得像模板的句子润一遍：去翻译腔、去套话、长短句交错，句尾落在具体的动作或物件上。' }
-  ];
-  var MODULE_EXAMPLE = {
-    title: '雾港的第七盏灯',
-    level: '1–3 级', players: '1–4 人', length: '3 次聚会',
-    pitch: '加冕夜之后的第七天，灯塔广场的最后一盏灯开始漏油。有人要在灯灭之前找到守夜人藏起来的账本，有人要让它彻底灭掉。',
-    scenes: [
-      '旧码头：守夜人拦路，先弄清他是在守灯，还是在守别的东西',
-      '灯塔广场：雾里有人先开了枪，账本转到另一个人手里',
-      '王座厅：点亮一盏灯，代价是一个许诺'
-    ],
-    hooks: [
-      '守夜人请你查灯油账：每一笔都在减少',
-      '教会想在广场公开烧一个「渎神者」',
-      '商会愿出一百金买你今晚别进城'
-    ],
-    reward: '一盏不熄灯的灯芯，以及一个继承人的名字。'
+    legends: ['三百年前，雾港的灯塔第一次没有亮。', '潮水退去时，沙滩上多了一排不是人的脚印。']
   };
 
   var S = null;
   var BUSY = false;
-  var CREATE_MAP = null;
-  var TRY_EXAMPLE = false;
   var DRAFT = null;
   var STREAMS = {};
   var CB_SEQ = 0;
   var TOAST_TIMER = null;
   var LAST_ROUTE = '';
+  var TRAVEL_LAYER = 'terrain';
 
   /* ---------- 基础工具 ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -112,6 +102,17 @@
   function hashStr(s) { var h = 0; s = String(s == null ? 'x' : s); for (var i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) >>> 0; } return h; }
   function safeColor(c) { return /^#[0-9a-fA-F]{6}$/.test(String(c || '')) ? c : '#e8c372'; }
   function clampInt(v, min, max, dflt) { var n = parseInt(v, 10); if (isNaN(n)) n = dflt; return Math.max(min, Math.min(max, n)); }
+  function uniqueBy(arr, keyFn) {
+    var seen = {}; var out = [];
+    (arr || []).forEach(function (x) { var k = keyFn(x); if (!seen[k]) { seen[k] = true; out.push(x); } });
+    return out;
+  }
+  function splitLines(text) { return String(text == null ? '' : text).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function uniqText(arr) {
+    var seen = {}; var out = [];
+    (arr || []).forEach(function (x) { var t = String(x || '').trim(); if (t && !seen[t]) { seen[t] = true; out.push(t); } });
+    return out;
+  }
 
   function toast(msg) {
     var el = $('#toast'); if (!el) return;
@@ -128,25 +129,195 @@
   /* ---------- 状态 ---------- */
   function blankState() {
     return {
-      version: 1,
-      worlds: {}, chars: [], scenes: {}, modules: [],
-      plugins: {},
+      version: 2,
+      worlds: {}, chars: [], conversations: {}, scripts: [], plugins: {},
       profile: { name: '旅人', color: '#e8c372' },
       settings: { apiKey: '', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
-      tutorial: { done: [] },
-      archives: [],
+      tutorial: { done: [] }, archives: [],
       currentWorldId: '', currentCharId: '',
-      ui: { worldTab: '背景', sceneTab: '现场', modWorld: '', plugWorld: '', theme: 'cream', font: 'normal', motion: 'full', memShowArchived: false }
+      ui: { worldTab: '背景', sceneTab: '现场', theme: 'cream', font: 'normal', motion: 'full', memShowArchived: false, createKind: 'world', createParent: '', mapLayer: 'terrain' }
     };
   }
-
+  function normWorld(w, id, fallbackAuthor) {
+    if (!w || typeof w !== 'object') return null;
+    w.id = String(w.id || id);
+    var isDlc = !!(w.dlc_parent || w.kind === 'dlc');
+    w.kind = isDlc ? 'dlc' : 'main';
+    w.dlc_parent = isDlc ? String(w.dlc_parent || '') : '';
+    w.name = String(w.name || '未命名世界').slice(0, 40);
+    w.subtitle = String(w.subtitle || '').slice(0, 120);
+    w.era = String(w.era || '').slice(0, 40);
+    w.background = String(w.background || '').slice(0, 4000);
+    w.rules = typeof w.rules === 'string' ? w.rules.slice(0, 2000) : (Array.isArray(w.rules) ? w.rules.join('\n').slice(0, 2000) : '');
+    w.legends = Array.isArray(w.legends) ? w.legends.map(function (x) { return String(x).slice(0, 240); }).filter(Boolean) : [];
+    w.history = Array.isArray(w.history) ? w.history.map(function (x) { return String(x).slice(0, 300); }).filter(Boolean) : [];
+    w.factions = Array.isArray(w.factions) ? w.factions.map(function (x) { return String(x).slice(0, 300); }).filter(Boolean) : [];
+    w.rumors = Array.isArray(w.rumors) ? w.rumors.map(function (x) { return String(x).slice(0, 300); }).filter(Boolean) : [];
+    w.tags = Array.isArray(w.tags) ? w.tags.map(function (x) { return String(x).slice(0, 16); }).filter(Boolean).slice(0, 8) : [];
+    w.difficulty = String(w.difficulty || '中').slice(0, 12);
+    w.author = String(w.author || fallbackAuthor || '旅人').slice(0, 20);
+    w.createdAt = Number(w.createdAt) || now();
+    w.updatedAt = Number(w.updatedAt) || w.createdAt;
+    w.review = (w.review && typeof w.review === 'object') ? w.review : { engine: 'local', flagged: false, issues: [] };
+    w.facts = Array.isArray(w.facts) ? w.facts.map(function (x) { return String(x || '').trim().slice(0, 300); }).filter(Boolean).slice(-30) : [];
+    w.locations = Array.isArray(w.locations) ? w.locations : [];
+    w.locations = w.locations.map(function (l, i) {
+      if (!l || typeof l !== 'object') l = {};
+      return {
+        id: String(l.id || uid('loc')),
+        name: String(l.name || ('地点 ' + (i + 1))).slice(0, 30),
+        desc: String(l.desc || '').slice(0, 200),
+        hook: String(l.hook || '').slice(0, 200),
+        x: (typeof l.x === 'number') ? Math.max(4, Math.min(96, l.x)) : 0,
+        y: (typeof l.y === 'number') ? Math.max(4, Math.min(96, l.y)) : 0
+      };
+    });
+    if (!w.locations.length) w.locations = [placeholderLoc()];
+    w.map = normMap(w.map, w);
+    return w;
+  }
+  function normMap(m, w) {
+    if (!m || typeof m !== 'object') return { mode: 'vector', layers: [], discovered: [] };
+    if (m.mode === 'image') {
+      var data = String(m.data || '');
+      if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data) && data.length <= 4000000) {
+        return { mode: 'image', data: data, filename: String(m.filename || '手绘地图').slice(0, 80), discovered: Array.isArray(m.discovered) ? m.discovered : [] };
+      }
+      return { mode: 'vector', layers: [], discovered: [] };
+    }
+    if (m.mode === 'text') {
+      var t = String(m.text || '').trim().slice(0, 1600);
+      if (t) return { mode: 'text', text: t, discovered: Array.isArray(m.discovered) ? m.discovered : [] };
+      return { mode: 'vector', layers: [], discovered: [] };
+    }
+    var layers = Array.isArray(m.layers) ? m.layers : [];
+    layers = layers.map(function (L) {
+      if (!L || typeof L !== 'object') return null;
+      var nodes = Array.isArray(L.nodes) ? L.nodes.map(function (n) {
+        if (!n || typeof n !== 'object') return null;
+        return { id: String(n.id || uid('nd')), name: String(n.name || '节点').slice(0, 30), desc: String(n.desc || '').slice(0, 160), kind: String(n.kind || 'location'), locId: String(n.locId || ''), x: Math.max(2, Math.min(98, Number(n.x) || 50)), y: Math.max(2, Math.min(98, Number(n.y) || 50)), revealed: n.revealed !== false };
+      }).filter(Boolean) : [];
+      var edges = Array.isArray(L.edges) ? L.edges.map(function (e) {
+        if (!e || typeof e !== 'object') return null;
+        return { a: String(e.a || ''), b: String(e.b || ''), kind: String(e.kind || 'road'), steps: Math.max(1, Math.min(6, parseInt(e.steps, 10) || 1)) };
+      }).filter(function (e) { return e && e.a && e.b; }) : [];
+      return { kind: String(L.kind || 'terrain'), title: String(L.title || layerName(L.kind)), nodes: nodes, edges: edges };
+    }).filter(Boolean);
+    return { mode: 'vector', layers: layers, discovered: Array.isArray(m.discovered) ? m.discovered : [] };
+  }
+  function layerName(k) { for (var i = 0; i < LAYER_KINDS.length; i++) if (LAYER_KINDS[i].id === k) return LAYER_KINDS[i].name; return '自定义图'; }
+  function normScript(m, s, i) {
+    if (!m || typeof m !== 'object') return null;
+    var perms = (m.permissions && typeof m.permissions === 'object') ? m.permissions : {};
+    return {
+      id: String(m.id || uid('scr')),
+      worldId: String(m.worldId || m.world || ''),
+      title: String(m.title || ('未命名剧本 ' + (i + 1))).slice(0, 40),
+      level: String(m.level || '1–3 级').slice(0, 24),
+      players: String(m.players || '1–4 人').slice(0, 24),
+      length: String(m.length || '3 次聚会').slice(0, 24),
+      pitch: String(m.pitch || '').slice(0, 600),
+      scenes: Array.isArray(m.scenes) ? m.scenes.map(function (x) { return String(x || '').trim().slice(0, 200); }).filter(Boolean).slice(0, 6) : [],
+      hooks: Array.isArray(m.hooks) ? m.hooks.map(function (x) { return String(x || '').trim().slice(0, 200); }).filter(Boolean).slice(0, 6) : [],
+      reward: String(m.reward || '').slice(0, 160),
+      permissions: { custom_opening: perms.custom_opening !== false, custom_characters: perms.custom_characters !== false, dlc_scripts: perms.dlc_scripts !== false, pov_switch: perms.pov_switch !== false },
+      dlcWorlds: Array.isArray(m.dlcWorlds) ? m.dlcWorlds.map(String) : (Array.isArray(m.dlc_worlds) ? m.dlc_worlds.map(String) : []),
+      aiCheck: !!m.aiCheck,
+      author: String(m.author || (s.profile && s.profile.name) || '旅人').slice(0, 20),
+      createdAt: Number(m.createdAt) || now()
+    };
+  }
+  function normChar(c, i) {
+    if (!c || typeof c !== 'object') return null;
+    return {
+      id: String(c.id || uid('c')),
+      name: String(c.name || ('角色 ' + (i + 1))).slice(0, 20),
+      role: String(c.role || '无籍旅人').slice(0, 24),
+      desc: String(c.desc || '').slice(0, 200),
+      gear: String(c.gear || '').slice(0, 160),
+      body: clampInt(c.body, 1, 10, 8), sanity: clampInt(c.sanity, 1, 10, 8), fame: clampInt(c.fame, 1, 10, 2),
+      quote: String(c.quote || '').slice(0, 120),
+      color: safeColor(c.color)
+    };
+  }
+  function normConv(sc, id, world, defaultStats) {
+    if (!sc || typeof sc !== 'object') return null;
+    var t = (sc.time && typeof sc.time === 'object') ? sc.time : { day: 1, hour: 8, minute: 0, season: '初秋' };
+    sc.id = String(sc.id || id || uid('conv'));
+    sc.title = String(sc.title || ((world ? world.name : '对话') + ' 001')).slice(0, 40);
+    sc.worldId = String(sc.worldId || (world ? world.id : ''));
+    sc.dlcIds = Array.isArray(sc.dlcIds) ? sc.dlcIds.map(String) : [];
+    sc.scriptId = String(sc.scriptId || sc.moduleId || '');
+    sc.dlcScriptIds = Array.isArray(sc.dlcScriptIds) ? sc.dlcScriptIds.map(String) : [];
+    sc.characterId = String(sc.characterId || '');
+    sc.pov = String(sc.pov || 'ttrpg');
+    if (!POVS.some(function (p) { return p.id === sc.pov; })) sc.pov = 'ttrpg';
+    sc.locId = String(sc.locId || '');
+    sc.tick = Math.max(0, parseInt(sc.tick, 10) || 0);
+    sc.time = { day: Math.max(1, parseInt(t.day, 10) || 1), hour: clampInt(t.hour, 0, 23, 8), minute: clampInt(t.minute, 0, 59, 0), season: String(t.season || '初秋') };
+    sc.log = Array.isArray(sc.log) ? sc.log : [];
+    sc.log.forEach(function (e) { if (!e.id) e.id = uid('e'); if (e.pending) { e.pending = false; if (!e.text) e.text = '（上次的旁白没有写完，已按本地规则继续。）'; } });
+    sc.memories = Array.isArray(sc.memories) ? sc.memories.map(function (m, i) {
+      if (!m || typeof m !== 'object') return null;
+      return Object.assign({}, m, {
+        id: String(m.id || uid('m')), text: String(m.text || '').slice(0, 500),
+        tick: Math.max(0, parseInt(m.tick, 10) || 0), weight: typeof m.weight === 'number' ? m.weight : 0.35,
+        kind: String(m.kind || 'note'), locId: String(m.locId || ''), recalls: Math.max(0, parseInt(m.recalls, 10) || 0),
+        pinned: !!m.pinned, archived: !!m.archived
+      });
+    }).filter(Boolean) : [];
+    sc.stats = (sc.stats && typeof sc.stats === 'object') ? sc.stats : (defaultStats || { body: 8, sanity: 8, fame: 2 });
+    sc.stats.body = clampInt(sc.stats.body, 0, 10, 8); sc.stats.sanity = clampInt(sc.stats.sanity, 0, 10, 8); sc.stats.fame = clampInt(sc.stats.fame, 0, 10, 2);
+    sc.started = !!sc.started; sc.downed = !!sc.downed;
+    sc.inventory = Array.isArray(sc.inventory) ? sc.inventory.map(function (it, i) {
+      if (!it || typeof it !== 'object') return null;
+      return { id: String(it.id || uid('it')), name: String(it.name || ('物品 ' + (i + 1))).slice(0, 40), note: String(it.note || '').slice(0, 120), tick: Math.max(0, parseInt(it.tick, 10) || 0) };
+    }).filter(Boolean).slice(-40) : [];
+    sc.facts = Array.isArray(sc.facts) ? sc.facts.map(function (x) { return String(x || '').trim().slice(0, 300); }).filter(Boolean).slice(-30) : [];
+    sc.plugins = (sc.plugins && typeof sc.plugins === 'object') ? sc.plugins : {};
+    sc.travel = (sc.travel && typeof sc.travel === 'object' && sc.travel.to) ? { to: String(sc.travel.to), name: String(sc.travel.name || ''), progress: Math.max(1, parseInt(sc.travel.progress, 10) || 1), total: Math.max(1, parseInt(sc.travel.total, 10) || 1), via: String(sc.travel.via || '') } : null;
+    sc.createdAt = Number(sc.createdAt) || now(); sc.updatedAt = Number(sc.updatedAt) || sc.createdAt;
+    sc.act = Math.max(0, parseInt(sc.act, 10) || 0);
+    return sc;
+  }
   function normalizeState(raw) {
     var s = Object.assign(blankState(), raw || {});
+    s.version = 2;
     s.worlds = (s.worlds && typeof s.worlds === 'object' && !Array.isArray(s.worlds)) ? s.worlds : {};
-    s.chars = Array.isArray(s.chars) ? s.chars : [];
-    s.scenes = (s.scenes && typeof s.scenes === 'object' && !Array.isArray(s.scenes)) ? s.scenes : {};
-    s.modules = Array.isArray(s.modules) ? s.modules : [];
+    var old = raw && (raw.scenes || raw.modules);
+    Object.keys(s.worlds).forEach(function (id) {
+      var w = normWorld(s.worlds[id], id, s.profile && s.profile.name);
+      if (w) s.worlds[id] = w; else delete s.worlds[id];
+    });
+    s.chars = (Array.isArray(s.chars) ? s.chars : []).map(normChar).filter(Boolean);
+    s.scripts = (Array.isArray(s.scripts) ? s.scripts : []).map(function (m, i) { return normScript(m, s, i); }).filter(function (m) { return m && s.worlds[m.worldId]; });
+    if (old) {
+      (Array.isArray(raw.modules) ? raw.modules : []).forEach(function (m) {
+        if (m && s.worlds[String(m.worldId || '')]) s.scripts.push(normScript({ id: m.id, worldId: m.worldId, title: m.title, level: m.level, players: m.players, length: m.length, pitch: m.pitch, scenes: m.scenes, hooks: m.hooks, reward: m.reward, author: m.author, createdAt: m.createdAt }, s, 0));
+      });
+    }
+    s.conversations = (s.conversations && typeof s.conversations === 'object' && !Array.isArray(s.conversations)) ? s.conversations : {};
+    if (old && raw.scenes) {
+      Object.keys(raw.scenes || {}).forEach(function (wid) {
+        if (!s.worlds[wid]) return;
+        var sc = raw.scenes[wid]; var cid = 'conv-' + wid;
+        var conv = normConv(Object.assign({}, sc, { id: cid, worldId: wid, sceneId: wid }), cid, s.worlds[wid], s.chars.length ? null : null);
+        conv.title = s.worlds[wid].name + ' 001';
+        conv.scriptId = sc.moduleId || '';
+        s.conversations[cid] = conv;
+      });
+    }
+    Object.keys(s.conversations).forEach(function (cid) {
+      var sc = normConv(s.conversations[cid], cid, s.worlds[s.conversations[cid].worldId]);
+      if (sc && s.worlds[sc.worldId]) s.conversations[cid] = sc; else delete s.conversations[cid];
+    });
     s.plugins = (s.plugins && typeof s.plugins === 'object' && !Array.isArray(s.plugins)) ? s.plugins : {};
+    Object.keys(s.worlds).forEach(function (wid) {
+      var pm = (s.plugins[wid] && typeof s.plugins[wid] === 'object') ? s.plugins[wid] : {};
+      PLUGINS.forEach(function (p) { if (typeof pm[p.id] !== 'boolean') pm[p.id] = p.def; });
+      s.plugins[wid] = pm;
+    });
+    Object.keys(s.plugins).forEach(function (id) { if (!s.worlds[id]) delete s.plugins[id]; });
     s.profile = Object.assign({ name: '旅人', color: '#e8c372' }, s.profile || {});
     s.profile.name = String(s.profile.name || '旅人').slice(0, 16) || '旅人';
     s.profile.color = safeColor(s.profile.color);
@@ -156,207 +327,330 @@
     s.settings.model = String(s.settings.model || 'deepseek-chat').trim() || 'deepseek-chat';
     s.tutorial = Object.assign({ done: [] }, s.tutorial || {});
     if (!Array.isArray(s.tutorial.done)) s.tutorial.done = [];
-    s.tutorial.done = s.tutorial.done.map(function (x) { return parseInt(x, 10); }).filter(function (x, i, a) { return x >= 0 && x < 7 && a.indexOf(x) === i; });
+    s.tutorial.done = s.tutorial.done.map(function (x) { return parseInt(x, 10); }).filter(function (x, i, a) { return x >= 0 && x < 8 && a.indexOf(x) === i; });
     s.archives = Array.isArray(s.archives) ? s.archives : [];
-    s.ui = Object.assign({ worldTab: '背景', sceneTab: '现场', modWorld: '', plugWorld: '', theme: 'cream', font: 'normal', motion: 'full', memShowArchived: false }, s.ui || {});
-    if (['背景', '规则', '地点', '传说', '地图'].indexOf(s.ui.worldTab) < 0) s.ui.worldTab = '背景';
-    if (['现场', '记忆', '时间线', '模组', '物品', '设定'].indexOf(s.ui.sceneTab) < 0) s.ui.sceneTab = '现场';
+    s.ui = Object.assign({ worldTab: '背景', sceneTab: '现场', theme: 'cream', font: 'normal', motion: 'full', memShowArchived: false, createKind: 'world', createParent: '', mapLayer: 'terrain' }, s.ui || {});
+    if (['背景', '传说', '历史', '势力', '地点', '地图', '规矩', '传闻'].indexOf(s.ui.worldTab) < 0) s.ui.worldTab = '背景';
+    if (['现场', '记忆', '时线', '物品', '剧本', '设定'].indexOf(s.ui.sceneTab) < 0) s.ui.sceneTab = '现场';
     if (['cream', 'contrast'].indexOf(s.ui.theme) < 0) s.ui.theme = 'cream';
     if (['normal', 'large'].indexOf(s.ui.font) < 0) s.ui.font = 'normal';
     if (['full', 'reduce'].indexOf(s.ui.motion) < 0) s.ui.motion = 'full';
+    if (['world', 'dlc', 'script', 'char'].indexOf(s.ui.createKind) < 0) s.ui.createKind = 'world';
     s.ui.memShowArchived = !!s.ui.memShowArchived;
-    s.ui.modWorld = String(s.ui.modWorld || '');
-    s.ui.plugWorld = String(s.ui.plugWorld || '');
-
-    Object.keys(s.worlds).forEach(function (id) {
-      var w = s.worlds[id];
-      if (!w || typeof w !== 'object') { delete s.worlds[id]; return; }
-      if (!w.id) w.id = id;
-      w.name = String(w.name || '未命名世界').slice(0, 40);
-      w.background = String(w.background || '');
-      w.rules = String(w.rules || '');
-      w.legends = Array.isArray(w.legends) ? w.legends.map(function (x) { return String(x).slice(0, 240); }).filter(Boolean) : [];
-      w.locations = Array.isArray(w.locations) ? w.locations : [];
-      w.locations = w.locations.map(function (l, i) {
-        if (!l || typeof l !== 'object') l = {};
-        return {
-          id: String(l.id || uid('loc')),
-          name: String(l.name || ('地点 ' + (i + 1))).slice(0, 30),
-          desc: String(l.desc || '').slice(0, 200),
-          hook: String(l.hook || '').slice(0, 200)
-        };
-      });
-      if (!w.locations.length) w.locations = [placeholderLoc()];
-      w.map = sanitizeMap(w.map);
-      w.facts = Array.isArray(w.facts) ? w.facts.map(function (x) { return String(x || '').trim().slice(0, 300); }).filter(Boolean).slice(-30) : [];
-    });
-    s.modules = s.modules.map(function (m, i) {
-      if (!m || typeof m !== 'object') return null;
-      var wid = String(m.worldId || m.world || '');
-      if (!s.worlds[wid]) return null;
-      var mdScenes = (Array.isArray(m.scenes) ? m.scenes : []).map(function (x) { return String(x || '').trim().slice(0, 200); }).filter(Boolean).slice(0, 6);
-      var mdHooks = (Array.isArray(m.hooks) ? m.hooks : []).map(function (x) { return String(x || '').trim().slice(0, 200); }).filter(Boolean).slice(0, 6);
-      return {
-        id: String(m.id || uid('mod')), worldId: wid,
-        title: String(m.title || ('未命名模组 ' + (i + 1))).slice(0, 40),
-        level: String(m.level || '1–3 级').slice(0, 24),
-        players: String(m.players || '1–4 人').slice(0, 24),
-        length: String(m.length || '3 次聚会').slice(0, 24),
-        pitch: String(m.pitch || '').slice(0, 600),
-        scenes: mdScenes, hooks: mdHooks,
-        reward: String(m.reward || '').slice(0, 120),
-        author: String(m.author || s.profile.name || '旅人').slice(0, 20),
-        createdAt: Number(m.createdAt) || now()
-      };
-    }).filter(Boolean);
-    Object.keys(s.worlds).forEach(function (id) {
-      var pm = (s.plugins[id] && typeof s.plugins[id] === 'object') ? s.plugins[id] : {};
-      PLUGINS.forEach(function (p) { pm[p.id] = pm[p.id] !== false; });
-      s.plugins[id] = pm;
-    });
-    Object.keys(s.plugins).forEach(function (id) { if (!s.worlds[id]) delete s.plugins[id]; });
-    s.chars = s.chars.map(function (c, i) {
-      if (!c || typeof c !== 'object') return null;
-      return {
-        id: String(c.id || uid('c')),
-        name: String(c.name || ('角色 ' + (i + 1))).slice(0, 20),
-        role: String(c.role || '无籍旅人').slice(0, 24),
-        desc: String(c.desc || '').slice(0, 160),
-        body: clampInt(c.body, 1, 10, 8),
-        sanity: clampInt(c.sanity, 1, 10, 8),
-        fame: clampInt(c.fame, 1, 10, 2),
-        color: safeColor(c.color)
-      };
-    }).filter(Boolean);
-    Object.keys(s.scenes).forEach(function (id) {
-      if (!s.worlds[id]) { delete s.scenes[id]; return; }
-      var sc = s.scenes[id];
-      if (!sc || typeof sc !== 'object') { delete s.scenes[id]; return; }
-      sc.log = Array.isArray(sc.log) ? sc.log : [];
-      sc.memories = Array.isArray(sc.memories) ? sc.memories : [];
-      sc.log.forEach(function (e) { if (!e.id) e.id = uid('e'); if (e.pending) { e.pending = false; if (!e.text) e.text = '（上次的旁白没有写完，已按本地规则继续。）'; } });
-      sc.memories = sc.memories.map(function (m, i) {
-        if (!m || typeof m !== 'object') return null;
-        return Object.assign({}, m, {
-          id: String(m.id || uid('m')),
-          text: String(m.text || '').slice(0, 500),
-          tick: Math.max(0, parseInt(m.tick, 10) || 0),
-          weight: typeof m.weight === 'number' ? m.weight : 0.35,
-          kind: String(m.kind || 'note'),
-          locId: String(m.locId || ''),
-          recalls: Math.max(0, parseInt(m.recalls, 10) || 0),
-          pinned: !!m.pinned,
-          archived: !!m.archived
-        });
-      }).filter(Boolean);
-      if (!sc.stats || typeof sc.stats !== 'object') sc.stats = { body: 8, sanity: 8, fame: 2 };
-      sc.stats.body = clampInt(sc.stats.body, 0, 10, 8);
-      sc.stats.sanity = clampInt(sc.stats.sanity, 0, 10, 8);
-      sc.stats.fame = clampInt(sc.stats.fame, 0, 10, 2);
-      sc.downed = !!sc.downed;
-      sc.tick = Math.max(0, parseInt(sc.tick, 10) || 0);
-      sc.inventory = Array.isArray(sc.inventory) ? sc.inventory.map(function (it, i) {
-        if (!it || typeof it !== 'object') return null;
-        return { id: String(it.id || uid('it')), name: String(it.name || ('物品 ' + (i + 1))).slice(0, 40), note: String(it.note || '').slice(0, 120), tick: Math.max(0, parseInt(it.tick, 10) || 0) };
-      }).filter(Boolean).slice(-40) : [];
-      sc.moduleId = String(sc.moduleId || '');
-      sc.act = Math.max(0, parseInt(sc.act, 10) || 0);
-      var modRef = sc.moduleId ? s.modules.filter(function (m) { return m.id === sc.moduleId && m.worldId === id; })[0] : null;
-      if (!modRef) { sc.moduleId = ''; sc.act = 0; }
-      else if (modRef.scenes.length) sc.act = Math.min(sc.act, modRef.scenes.length - 1);
-      else sc.act = 0;
-    });
+    s.ui.createParent = String(s.ui.createParent || '');
+    if (s.ui.createParent && !s.worlds[s.ui.createParent]) s.ui.createParent = '';
+    if (s.ui.mapLayer && LAYER_KINDS.every(function (l) { return l.id !== s.ui.mapLayer; })) s.ui.mapLayer = 'terrain';
     if (s.currentWorldId && !s.worlds[s.currentWorldId]) s.currentWorldId = '';
     if (s.currentCharId && !s.chars.some(function (c) { return c.id === s.currentCharId; })) s.currentCharId = '';
-    if (s.ui.modWorld && !s.worlds[s.ui.modWorld]) s.ui.modWorld = '';
-    if (s.ui.plugWorld && !s.worlds[s.ui.plugWorld]) s.ui.plugWorld = '';
     return s;
   }
-
   function loadState() {
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { raw = null; }
+    if (!raw) {
+      try { raw = JSON.parse(localStorage.getItem(OLD_KEY) || 'null'); } catch (e2) { raw = null; }
+    }
     return normalizeState(raw);
   }
-
   function save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(S));
-      return true;
-    } catch (e) {
-      toast('保存失败：本机存档空间不足。可以换一张更小的地图图片，或先导出备份。');
-      return false;
-    }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+    catch (e) { toast('保存失败：本机存档空间不足。可以换一张更小的地图图片，或先导出备份。'); return false; }
   }
 
-  function sanitizeMap(m) {
-    if (!m || typeof m !== 'object') return null;
-    if (m.mode === 'text') {
-      var t = String(m.text || '').trim().slice(0, 1600);
-      return t ? { mode: 'text', text: t } : null;
-    }
-    if (m.mode === 'image') {
-      var data = String(m.data || '');
-      if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data) && data.length <= 4000000) {
-        return { mode: 'image', data: data, filename: String(m.filename || '手绘地图').replace(/[\x00-\x1f]/g, '').slice(0, 80) || '手绘地图' };
-      }
-      return null;
-    }
-    return null;
-  }
-
-  /* ---------- 数据访问 ---------- */
-  function locsOf(w) {
-    if (!w.locations || !w.locations.length) w.locations = [placeholderLoc()];
-    return w.locations;
-  }
-  function worldList() {
-    return Object.keys(S.worlds).map(function (id) { return S.worlds[id]; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
-  }
-  function activeChar() {
-    var found = null;
-    S.chars.forEach(function (c) { if (c.id === S.currentCharId) found = c; });
-    if (found) return found;
-    return { id: '', name: S.profile.name || '旅人', role: '无籍旅人', desc: '', body: 8, sanity: 8, fame: 2, color: safeColor(S.profile.color) };
-  }
-  function coverFor(w) { return COVERS[hashStr(w.id || w.name) % COVERS.length]; }
-  function stats() {
-    var st = { worlds: Object.keys(S.worlds).length, locs: 0, memories: 0, scenes: 0, chars: S.chars.length, modules: (S.modules || []).length };
-    Object.keys(S.worlds).forEach(function (id) { st.locs += locsOf(S.worlds[id]).length; });
-    Object.keys(S.scenes).forEach(function (id) { var sc = S.scenes[id]; st.memories += (sc.memories || []).length; if (sc.started) st.scenes += 1; });
-    return st;
-  }
-  function firstWorldId() { var l = worldList(); return l.length ? l[0].id : ''; }
-  function moduleById(id) {
-    var out = null;
-    (S.modules || []).forEach(function (m) { if (m.id === id) out = m; });
-    return out;
-  }
-  function modulesFor(worldId) {
-    return (S.modules || []).filter(function (m) { return m.worldId === worldId; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
-  }
-  function activeModule(sc) { return (sc && sc.moduleId) ? moduleById(sc.moduleId) : null; }
-  function pluginsFor(worldId) {
+  /* ---------- 世界 / DLC / 剧本 / 对话 数据访问 ---------- */
+  function mainWorlds() { return worldList().filter(function (w) { return w.kind !== 'dlc'; }); }
+  function dlcList() { return worldList().filter(function (w) { return w.kind === 'dlc'; }); }
+  function dlcsOf(wid) { return worldList().filter(function (w) { return w.kind === 'dlc' && w.dlc_parent === wid; }).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }); }
+  function worldList() { return Object.keys(S.worlds).map(function (id) { return S.worlds[id]; }).sort(function (a, b) { return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0); }); }
+  function locsOf(w) { if (!w.locations || !w.locations.length) w.locations = [placeholderLoc()]; return w.locations; }
+  function scriptsFor(wid) { return (S.scripts || []).filter(function (s) { return s.worldId === wid; }).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }); }
+  function scriptById(id) { var out = null; (S.scripts || []).forEach(function (s) { if (s.id === id) out = s; }); return out; }
+  function charById(id) { var out = null; S.chars.forEach(function (c) { if (c.id === id) out = c; }); return out; }
+  function defaultChar() { return { id: '', name: S.profile.name || '旅人', role: '无籍旅人', desc: '', gear: '', body: 8, sanity: 8, fame: 2, quote: '', color: safeColor(S.profile.color) }; }
+  function activeChar() { return charById(S.currentCharId) || defaultChar(); }
+  function charForConv(conv) { return charById(conv && conv.characterId) || defaultChar(); }
+  function convList() { return Object.keys(S.conversations).map(function (id) { return S.conversations[id]; }).sort(function (a, b) { return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0); }); }
+  function convsOfWorld(wid) { return convList().filter(function (c) { return c.worldId === wid || (c.dlcIds || []).indexOf(wid) >= 0; }); }
+  function pairs(wid, pid) {
     if (!S.plugins) S.plugins = {};
-    if (!S.plugins[worldId] || typeof S.plugins[worldId] !== 'object') S.plugins[worldId] = {};
-    var pm = S.plugins[worldId];
-    PLUGINS.forEach(function (p) { if (typeof pm[p.id] !== 'boolean') pm[p.id] = true; });
+    if (!S.plugins[wid] || typeof S.plugins[wid] !== 'object') S.plugins[wid] = {};
+    var pm = S.plugins[wid];
+    PLUGINS.forEach(function (p) { if (typeof pm[p.id] !== 'boolean') pm[p.id] = p.def; });
     return pm;
   }
-  function pluginOn(worldId, pid) { return pluginsFor(worldId)[pid] !== false; }
+  function pluginOn(wid, pid) { return pairs(wid, pid)[pid] !== false; }
+  function pluginDef(pid) { for (var i = 0; i < PLUGINS.length; i++) if (PLUGINS[i].id === pid) return PLUGINS[i]; return null; }
+  function stats() {
+    var st = { worlds: mainWorlds().length, dlc: dlcList().length, locs: 0, memories: 0, convs: 0, chars: S.chars.length, scripts: (S.scripts || []).length };
+    Object.keys(S.worlds).forEach(function (id) { st.locs += locsOf(S.worlds[id]).length; });
+    Object.keys(S.conversations).forEach(function (id) { var c = S.conversations[id]; st.memories += (c.memories || []).length; if (c.started) st.convs += 1; });
+    return st;
+  }
+  function povName(id) { for (var i = 0; i < POVS.length; i++) if (POVS[i].id === id) return POVS[i].name; return '跑团视角'; }
+  function coverFor(w) { return COVERS[hashStr(w.id || w.name) % COVERS.length]; }
+
+  /* ---------- 地图：多层向量节点图 ---------- */
+  function ensureLocCoords(w) {
+    var locs = locsOf(w); var n = locs.length;
+    locs.forEach(function (l, i) {
+      if (!l.x || !l.y) {
+        var ang = (Math.PI * 2 * i / Math.max(1, n)) - Math.PI / 2;
+        var r = n <= 2 ? 22 : (n <= 4 ? 30 : 34);
+        l.x = Math.round((50 + Math.cos(ang) * r + (hashStr(l.id || l.name) % 7) - 3) * 10) / 10;
+        l.y = Math.round((50 + Math.sin(ang) * r + (hashStr(l.name) % 7) - 3) * 10) / 10;
+      }
+    });
+    return locs;
+  }
+  function distLocs(a, b) { var dx = (a.x || 50) - (b.x || 50), dy = (a.y || 50) - (b.y || 50); return Math.sqrt(dx * dx + dy * dy); }
+  function stepsForDistance(d) { return d < 26 ? 1 : (d < 54 ? 2 : 3); }
+  function terrainNodesFor(w) {
+    var locs = ensureLocCoords(w); var out = [];
+    var h = hashStr(w.id || w.name);
+    var feats = [
+      { name: '北面山脊', kind: 'terrain', desc: '起伏的石脊，把风挡在南边。' },
+      { name: '潮汐浅滩', kind: 'water', desc: '退潮时会露出旧路的痕迹。' },
+      { name: '雾中林地', kind: 'terrain', desc: '树影之间有一条不算路的走法。' },
+      { name: '断桥旧道', kind: 'waypoint', desc: '旧驿道从桥墩下穿过。' }
+    ];
+    for (var i = 0; i < 3; i++) {
+      var f = feats[(h + i) % feats.length];
+      out.push({ id: 'terr-' + i, name: f.name, desc: f.desc, kind: f.kind, locId: '', x: 18 + ((h >> (i * 2)) % 60), y: 16 + ((h >> (i * 3)) % 60), revealed: false });
+    }
+    return out;
+  }
+  function nodeKindColor(kind) {
+    var map = { location: '#d95a3e', town: '#d95a3e', landmark: '#b08a4f', terrain: '#b08a4f', water: '#6b8fc4', faction: '#9b7cc0', region: '#7f9c6d', waypoint: '#8a7e6e', unknown: '#a89b88' };
+    return map[kind] || '#d95a3e';
+  }
+  function buildLayer(w, kind) {
+    var locs = ensureLocCoords(w);
+    var nodes = locs.map(function (l) {
+      return { id: 'n-' + l.id, name: l.name, desc: l.desc || '', kind: (kind === 'terrain' ? 'location' : kind === 'climate' ? 'terrain' : kind === 'region' ? 'region' : 'waypoint'), locId: l.id, x: l.x, y: l.y, revealed: false };
+    });
+    var edges = [];
+    for (var i = 0; i < locs.length; i++) {
+      var a = locs[i];
+      var b = locs[(i + 1) % locs.length];
+      if (locs.length < 2) break;
+      var d = distLocs(a, b);
+      edges.push({ a: 'n-' + a.id, b: 'n-' + b.id, kind: kind === 'route' ? 'road' : 'near', steps: kind === 'route' ? stepsForDistance(d) : 1 });
+      if (locs.length > 3 && i % 2 === 0) {
+        var c = locs[(i + 2) % locs.length];
+        edges.push({ a: 'n-' + a.id, b: 'n-' + c.id, kind: 'trail', steps: 1 });
+      }
+    }
+    if (kind === 'terrain' || kind === 'route') {
+      terrainNodesFor(w).forEach(function (n) { nodes.push(Object.assign({}, n, { id: kind + '-' + n.id })); });
+    }
+    if (kind === 'climate') {
+      nodes.push({ id: 'clim-0', name: '常年雾带', desc: '雾从水面漫上来，能见度只有几步。', kind: 'terrain', locId: '', x: 30, y: 30, revealed: false });
+      nodes.push({ id: 'clim-1', name: '干冷风口', desc: '风里有铁锈味，夜里更冷。', kind: 'terrain', locId: '', x: 72, y: 64, revealed: false });
+    }
+    if (kind === 'region') {
+      nodes.push({ id: 'reg-0', name: '旧城区', desc: '老墙、窄巷和收不齐的灯税。', kind: 'region', locId: '', x: 34, y: 38, revealed: false });
+      nodes.push({ id: 'reg-1', name: '外港区', desc: '仓库、栈桥与轮班的守夜人。', kind: 'region', locId: '', x: 68, y: 62, revealed: false });
+    }
+    return { kind: kind, title: layerName(kind), nodes: nodes, edges: edges };
+  }
+  function buildVectorMap(w, discovered) {
+    var layers = LAYER_KINDS.map(function (k) { return buildLayer(w, k.id); });
+    var locs = locsOf(w);
+    var disc = uniqText(discovered || []);
+    if (!disc.length && locs.length) disc = [locs[0].id];
+    return { mode: 'vector', layers: layers, discovered: disc };
+  }
+  function ensureWorldMap(w) {
+    if (!w.map || w.map.mode !== 'vector' || !Array.isArray(w.map.layers) || !w.map.layers.length) {
+      w.map = buildVectorMap(w, (w.map && w.map.discovered) || []);
+    } else {
+      LAYER_KINDS.forEach(function (k) {
+        if (!w.map.layers.some(function (L) { return L.kind === k.id; })) w.map.layers.push(buildLayer(w, k.id));
+      });
+    }
+    return w.map;
+  }
+  function layerOf(w, kind) {
+    ensureWorldMap(w);
+    for (var i = 0; i < w.map.layers.length; i++) if (w.map.layers[i].kind === kind) return w.map.layers[i];
+    return w.map.layers[0];
+  }
+  function isDiscovered(w, id) { return !!(w.map && w.map.discovered && w.map.discovered.indexOf(id) >= 0); }
+  function revealNode(w, id) {
+    ensureWorldMap(w);
+    if (!id) return;
+    if (w.map.discovered.indexOf(id) < 0) w.map.discovered.push(id);
+  }
+  function revealForText(w, text) {
+    ensureWorldMap(w);
+    var t = String(text || '');
+    locsOf(w).forEach(function (l) { if (l.name && t.indexOf(l.name) >= 0) revealNode(w, l.id); });
+  }
+  function revealAround(w, locId) {
+    ensureWorldMap(w);
+    revealNode(w, locId);
+    var route = layerOf(w, 'route');
+    var loc = null; locsOf(w).forEach(function (l) { if (l.id === locId) loc = l; });
+    if (!loc) return;
+    route.edges.forEach(function (e) {
+      if (e.a === 'n-' + loc.id) { var o = e.b.replace(/^n-/, ''); revealNode(w, o); }
+      if (e.b === 'n-' + loc.id) { var o2 = e.a.replace(/^n-/, ''); revealNode(w, o2); }
+    });
+  }
+  function travelOptions(w, conv) {
+    ensureWorldMap(w);
+    var out = [];
+    locsOf(w).forEach(function (l) { if (l.id !== conv.locId && isDiscovered(w, l.id)) out.push(l); });
+    if (!out.length) {
+      locsOf(w).forEach(function (l) { if (l.id !== conv.locId) out.push(l); });
+      if (out.length) revealNode(w, out[0].id);
+    }
+    return out.slice(0, 8);
+  }
+  function travelPlan(w, fromId, toId) {
+    ensureWorldMap(w);
+    var from = null, to = null;
+    locsOf(w).forEach(function (l) { if (l.id === fromId) from = l; if (l.id === toId) to = l; });
+    if (!from || !to) return null;
+    var steps = stepsForDistance(distLocs(from, to));
+    var via = '';
+    var route = layerOf(w, 'route');
+    route.edges.forEach(function (e) {
+      if ((e.a === 'n-' + from.id && e.b === 'n-' + to.id) || (e.a === 'n-' + to.id && e.b === 'n-' + from.id)) steps = e.steps || steps;
+    });
+    if (steps > 1) {
+      var terr = layerOf(w, 'terrain');
+      var mids = terr.nodes.filter(function (n) { return !n.locId; });
+      if (mids.length) via = mids[hashStr(from.id + to.id) % mids.length].name;
+      if (!via) via = '城外的过渡地形';
+    }
+    return { steps: steps, via: via, from: from, to: to };
+  }
+  function mapSvg(w, conv, layerKind) {
+    ensureWorldMap(w);
+    var L = layerOf(w, layerKind || 'terrain');
+    var W = 560, H = 360, PAD = 26;
+    function px(v) { return PAD + (Math.max(0, Math.min(100, v)) / 100) * (W - PAD * 2); }
+    function py(v) { return PAD + (Math.max(0, Math.min(100, v)) / 100) * (H - PAD * 2); }
+    var byId = {}; L.nodes.forEach(function (n) { byId[n.id] = n; });
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="vmap" role="img" aria-label="' + esc(layerName(L.kind)) + '">';
+    svg += '<defs><pattern id="gridp" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M 28 0 L 0 0 0 28" fill="none" stroke="rgba(176,138,79,.18)" stroke-width="1"/></pattern></defs>';
+    svg += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gridp)" rx="10"/>';
+    L.edges.forEach(function (e) {
+      var a = byId[e.a], b = byId[e.b]; if (!a || !b) return;
+      var da = a.locId ? isDiscovered(w, a.locId) : a.revealed;
+      var db = b.locId ? isDiscovered(w, b.locId) : b.revealed;
+      var op = (da && db) ? 0.75 : 0.22;
+      var dash = (da && db) ? '' : ' stroke-dasharray="4 5"';
+      svg += '<line x1="' + px(a.x) + '" y1="' + py(a.y) + '" x2="' + px(b.x) + '" y2="' + py(b.y) + '" stroke="rgba(176,138,79,' + op + ')" stroke-width="' + (e.kind === 'road' ? 2.4 : 1.6) + '"' + dash + '/>';
+      if (e.kind === 'road' && e.steps > 1) {
+        svg += '<text x="' + ((px(a.x) + px(b.x)) / 2) + '" y="' + ((py(a.y) + py(b.y)) / 2 - 4) + '" text-anchor="middle" font-size="8" fill="#a89b88">' + e.steps + ' 程</text>';
+      }
+    });
+    L.nodes.forEach(function (n) {
+      var shown = n.locId ? isDiscovered(w, n.locId) : (n.revealed || isDiscovered(w, n.id));
+      var cur = (conv && n.locId && n.locId === conv.locId);
+      var X = px(n.x), Y = py(n.y);
+      var col = nodeKindColor(n.kind);
+      if (shown) {
+        if (cur) svg += '<circle cx="' + X + '" cy="' + Y + '" r="13" fill="none" stroke="#d95a3e" stroke-width="2" opacity=".55"/>';
+        svg += '<circle cx="' + X + '" cy="' + Y + '" r="' + (cur ? 7 : 5.5) + '" fill="' + col + '" stroke="#fffaf0" stroke-width="2"/>';
+        var label = brief(n.name, 9);
+        svg += '<text x="' + (X + 10) + '" y="' + (Y + 3.5) + '" font-size="10.5" fill="#3A322A" font-family="serif" paint-order="stroke" stroke="rgba(255,250,240,.9)" stroke-width="3">' + esc(label) + '</text>';
+      } else {
+        svg += '<circle cx="' + X + '" cy="' + Y + '" r="3.2" fill="none" stroke="rgba(140,120,90,.45)" stroke-width="1.2" stroke-dasharray="2 3"/>';
+      }
+    });
+    svg += '<text x="' + (W - 16) + '" y="22" text-anchor="end" font-size="10" fill="#B08A4F" font-family="serif">N ↑</text>';
+    svg += '</svg>';
+    return svg;
+  }
+  function mapBlock(w, conv) {
+    ensureWorldMap(w);
+    var kind = (S.ui && S.ui.mapLayer) || 'terrain';
+    if (w.map.mode === 'image') {
+      return '<div class="map-box"><img class="map-image" src="' + esc(w.map.data) + '" alt="手绘地图"></div>';
+    }
+    if (w.map.mode === 'text') {
+      return '<div class="map-box"><div class="map-text"><div class="map-k">作家写的地图</div><div class="map-tx">' + esc(w.map.text).replace(/\n/g, '<br>') + '</div></div></div>';
+    }
+    var tabs = LAYER_KINDS.map(function (l) { return '<button type="button" class="tab' + (kind === l.id ? ' active' : '') + '" data-act="map-layer" data-layer="' + l.id + '">' + l.name + '</button>'; }).join('');
+    var total = locsOf(w).length; var known = locsOf(w).filter(function (l) { return isDiscovered(w, l.id); }).length;
+    return '<div class="map-box v2map"><div class="tabs map-tabs">' + tabs + '</div>' + mapSvg(w, conv, kind) + '<div class="vmap-note">' + layerName(kind) + ' · 已点亮 ' + known + ' / ' + total + ' 个地点 · 探索与抵达会解锁新节点</div></div>';
+  }
+
+  /* ---------- 组合世界（主书 + DLC 增量补丁） ---------- */
+  function mergeRuleText(a, b) {
+    var out = []; var seen = {};
+    String(a || '').concat('\n' + String(b || '')).split(/\r?\n/).forEach(function (line) {
+      var t = line.trim(); if (!t) return;
+      var k = t.split(/[：:]/)[0]; if (!k) k = t;
+      if (seen[k]) return; seen[k] = true; out.push(t);
+    });
+    return out.join('\n');
+  }
+  function composeWorld(conv) {
+    var base = S.worlds[conv && conv.worldId]; if (!base) return null;
+    var out = JSON.parse(JSON.stringify(base));
+    var dlcs = (conv.dlcIds || []).map(function (id) { return S.worlds[id]; }).filter(function (d) { return d && d.kind === 'dlc'; });
+    out.dlcs = [];
+    dlcs.forEach(function (d) {
+      out.dlcs.push(d);
+      out.background += '\n\n【DLC · ' + d.name + '】\n' + d.background;
+      out.rules = mergeRuleText(out.rules, d.rules);
+      out.legends = uniqText(out.legends.concat(d.legends || []));
+      out.history = uniqText(out.history.concat(d.history || []));
+      out.factions = uniqText(out.factions.concat(d.factions || []));
+      out.rumors = uniqText(out.rumors.concat(d.rumors || []));
+      out.tags = uniqText(out.tags.concat(d.tags || [])).slice(0, 10);
+    });
+    var locs = [];
+    var seenNames = {};
+    [base].concat(dlcs).forEach(function (w) {
+      locsOf(w).forEach(function (l) { if (!seenNames[l.name]) { seenNames[l.name] = true; locs.push(JSON.parse(JSON.stringify(l))); } });
+    });
+    out.locations = locs;
+    var discovered = (base.map && base.map.discovered) || [];
+    dlcs.forEach(function (d) { if (d.map && d.map.discovered) discovered = discovered.concat(d.map.discovered); });
+    if (out.map && out.map.mode === 'vector' && !dlcs.length) {
+      ensureWorldMap(out);
+    } else {
+      out.map = buildVectorMap(out, discovered.length ? discovered : (locs[0] ? [locs[0].id] : []));
+    }
+    return out;
+  }
+  function convScripts(conv) {
+    var out = { main: null, extra: [] };
+    if (!conv) return out;
+    if (conv.scriptId) out.main = scriptById(conv.scriptId) || null;
+    (conv.dlcScriptIds || []).forEach(function (id) { var s = scriptById(id); if (s) out.extra.push(s); });
+    return out;
+  }
+  function convScript(conv) { var cs = convScripts(conv); return cs.main || cs.extra[0] || null; }
+
+  /* ---------- 时间 ---------- */
+  var SEASONS = ['初秋', '深冬', '初春', '盛夏'];
+  function timeLabel(conv) {
+    var t = conv.time || { day: 1, hour: 8, minute: 0, season: '初秋' };
+    return '第 ' + t.day + ' 日 · ' + pad(t.hour) + ':' + pad(t.minute) + ' · ' + t.season;
+  }
+  function advanceTime(conv, minutes) {
+    if (!conv.time) conv.time = { day: 1, hour: 8, minute: 0, season: '初秋' };
+    var t = conv.time;
+    var total = t.hour * 60 + t.minute + (minutes || 0);
+    var addDays = Math.floor(total / 1440); total = ((total % 1440) + 1440) % 1440;
+    t.day += addDays; t.hour = Math.floor(total / 60); t.minute = total % 60;
+    t.season = SEASONS[Math.floor((t.day - 1) / 30) % 4];
+    return t;
+  }
 
   /* ---------- 记忆 ---------- */
   function addMemory(sc, m) {
     var mem = {
-      id: m.id || uid('m'),
-      text: String(m.text || '').slice(0, 500),
+      id: m.id || uid('m'), text: String(m.text || '').slice(0, 500),
       tick: typeof m.tick === 'number' ? m.tick : (sc.tick || 1),
       weight: typeof m.weight === 'number' ? m.weight : 0.35,
-      kind: m.kind || 'note',
-      locId: m.locId || sc.locId || '',
-      recalls: 0,
-      pinned: !!m.pinned,
-      archived: false
+      kind: m.kind || 'note', locId: m.locId || sc.locId || '', recalls: 0, pinned: !!m.pinned, archived: false
     };
     if (!sc.memories) sc.memories = [];
     sc.memories.push(mem);
@@ -364,375 +658,846 @@
     return mem;
   }
   function tokenize(text) {
-    var s = String(text || '').toLowerCase().replace(/[^\u4e00-\u9fa5a-z0-9]/g, '');
-    var set = {};
-    if (s.length === 1) set[s] = true;
-    for (var i = 0; i < s.length - 1; i++) set[s.slice(i, i + 2)] = true;
-    return set;
+    var out = {}; var s = String(text || '').toLowerCase();
+    var seg = s.match(/[a-z0-9]{2,}|[\u4e00-\u9fff]+/g) || [];
+    seg.forEach(function (part) {
+      if (/^[a-z0-9]+$/.test(part)) { out[part] = true; return; }
+      if (part.length === 1) { out[part] = true; return; }
+      for (var i = 0; i < part.length - 1; i++) out[part.slice(i, i + 2)] = true;
+    });
+    return out;
   }
   function overlapSets(a, b) {
-    var na = 0, hit = 0;
-    for (var k in a) { if (Object.prototype.hasOwnProperty.call(a, k)) { na++; if (b[k]) hit++; } }
-    return na ? hit / na : 0;
+    var keys = Object.keys(a), hit = 0;
+    keys.forEach(function (k) { if (b[k]) hit++; });
+    return keys.length ? hit / keys.length : 0;
   }
   function recallMemories(sc, query, n, beforeTick) {
     var q = tokenize(query);
-    var cand = [];
-    (sc.memories || []).forEach(function (m) {
-      if (beforeTick && (m.tick || 0) >= beforeTick) return;
-      if (m.kind === 'dice' || m.archived) return;
+    var out = (sc.memories || []).filter(function (m) { return !m.archived; }).map(function (m) {
       var ov = overlapSets(q, tokenize(m.text));
       var wt = Number(m.weight || 0.3);
-      var rec = m.pinned ? 1 : Math.pow(0.9, Math.max(0, (sc.tick || 0) - (m.tick || 0)));
+      var rec = m.pinned ? 1 : Math.pow(0.9, Math.max(0, (beforeTick || sc.tick || 1) - (m.tick || 0)) / 3);
       var score = ov * 0.72 + wt * 0.2 + rec * 0.08;
-      if (ov > 0.05 || m.pinned || score > 0.3) cand.push({ m: m, s: score });
-    });
-    cand.sort(function (a, b) { return b.s - a.s; });
-    return cand.slice(0, n).map(function (x) { return x.m; });
+      return { m: m, ov: ov, score: score, rec: rec, pinned: !!m.pinned };
+    }).filter(function (x) { return x.ov > 0.05 || x.pinned || x.score > 0.3; });
+    out.sort(function (a, b) { return b.score - a.score; });
+    return out.slice(0, n || 3).map(function (x) { x.m._score = x.score; x.m._rec = x.rec; return x.m; });
   }
   function memoryScore(sc, m) {
-    var wt = Number(m.weight || 0.3);
-    var rec = m.pinned ? 1 : Math.pow(0.92, Math.max(0, (sc.tick || 0) - (m.tick || 0)));
-    return Math.max(0, Math.min(1, wt * 0.65 + rec * 0.25 + Math.min(0.1, (m.recalls || 0) * 0.02)));
+    var rec = m.pinned ? 1 : Math.pow(0.9, Math.max(0, (sc.tick || 1) - (m.tick || 0)) / 3);
+    return Math.min(1, Number(m.weight || 0.3) * 0.65 + rec * 0.25 + Math.min(0.1, (m.recalls || 0) * 0.02));
   }
-  function kindLabel(kind) {
-    return { place: '地点', hook: '线索', action: '行动', dice: '判定', note: '记忆', system: '系统' }[kind] || '记忆';
-  }
-  function findMemory(sc, mid) {
-    var arr = (sc && sc.memories) || [];
-    for (var i = 0; i < arr.length; i++) { if (arr[i].id === mid) return arr[i]; }
-    return null;
-  }
-  function editMemory(sc, mid, text) {
-    var m = findMemory(sc, mid);
-    if (!m) { toast('这条记忆已经不存在了。'); return; }
-    var t = String(text || '').trim().slice(0, 400);
-    if (!t) { toast('记忆正文不能为空。'); return; }
-    m.text = t;
-    m.editedAt = now();
-    save();
-    render();
-    toast('记忆已改写（只改正文，不改事件流水）。');
-  }
-  function setMemoryFlag(sc, mid, flag, on) {
-    var m = findMemory(sc, mid);
-    if (!m) { toast('这条记忆已经不存在了。'); return; }
-    if (flag === 'pinned') m.pinned = !!on;
-    if (flag === 'archived') m.archived = !!on;
-    save();
-    render();
-    toast(flag === 'pinned' ? (m.pinned ? '已固定：不再随时间衰减。' : '已取消固定。') : (m.archived ? '已归档：默认不进入检索，可随时恢复。' : '已恢复这条记忆。'));
-  }
+  function kindLabel(kind) { return { action: '行动', note: '旁白', place: '地点', hook: '线索', dice: '检定', fact: '设定', bond: '关系' }[kind] || '记忆'; }
+  function findMemory(sc, mid) { var out = null; (sc.memories || []).forEach(function (m) { if (m.id === mid) out = m; }); return out; }
+  function editMemory(sc, mid, text) { var m = findMemory(sc, mid); if (!m) return false; var t = String(text || '').trim().slice(0, 400); if (!t) return false; m.text = t; return true; }
+  function setMemoryFlag(sc, mid, flag, on) { var m = findMemory(sc, mid); if (!m) return false; if (flag === 'pinned') m.pinned = !!on; else if (flag === 'archived') m.archived = !!on; return true; }
 
-  /* ---------- 场景 ---------- */
-  function pushLog(sc, e) {
-    e.id = e.id || uid('e');
-    e.ts = e.ts || now();
-    if (!sc.log) sc.log = [];
-    sc.log.push(e);
-    return e;
+  /* ---------- 场景辅助 ---------- */
+  function pushLog(sc, e) { e.id = e.id || uid('e'); e.ts = e.ts || now(); if (!sc.log) sc.log = []; sc.log.push(e); if (sc.log.length > 300) sc.log = sc.log.slice(sc.log.length - 300); return e; }
+  function povNarrate(pov, ch, text) {
+    var name = ch.name || S.profile.name || '旅人';
+    if (pov === 'first') return text.replace(/你/g, '我');
+    if (pov === 'third') return text.replace(/你/g, name);
+    return text;
   }
-  function ensureScene(worldId) {
-    var w = S.worlds[worldId]; if (!w) return null;
-    var sc = S.scenes[worldId];
-    if (!sc) {
-      var ch = activeChar();
-      sc = S.scenes[worldId] = {
-        locId: locsOf(w)[0].id, tick: 0, log: [], memories: [],
-        stats: { body: ch.body, sanity: ch.sanity, fame: ch.fame },
-        started: false, downed: false, inventory: [], moduleId: '', act: 0
-      };
-    }
-    if (!sc.stats) { var c2 = activeChar(); sc.stats = { body: c2.body, sanity: c2.sanity, fame: c2.fame }; }
-    if (!sc.log) sc.log = [];
-    if (!sc.memories) sc.memories = [];
-    if (!Array.isArray(sc.inventory)) sc.inventory = [];
-    if (!sc.moduleId) sc.moduleId = '';
-    if (typeof sc.act !== 'number') sc.act = 0;
+  function locById(w, id) { var out = null; locsOf(w).forEach(function (l) { if (l.id === id) out = l; }); return out; }
+  function scriptActiveLine(conv) {
+    var s = convScript(conv); if (!s) return '';
+    var act = Math.min(conv.act || 0, Math.max(0, (s.scenes || []).length - 1));
+    return (s.scenes && s.scenes[act]) ? s.scenes[act] : '';
+  }
+  function ensureConvStarted(conv, w) {
+    if (conv.started) { if (!conv.locId) conv.locId = locsOf(w)[0].id; return; }
+    conv.started = true; conv.tick = 1;
     var locs = locsOf(w);
-    var ok = locs.some(function (l) { return l.id === sc.locId; });
-    if (!ok) sc.locId = locs[0].id;
-    return sc;
+    conv.locId = locs[0].id;
+    revealAround(w, conv.locId);
+    var loc = locs[0];
+    var ch = charForConv(conv);
+    conv.stats = { body: ch.body, sanity: ch.sanity, fame: ch.fame };
+    var script = convScript(conv);
+    var opening = script && script.pitch ? script.pitch : (w.background || '').split(/[\n。]/)[0];
+    pushLog(conv, { kind: 'system', tick: 1, text: '故事从这里开始。' + (opening ? ' ' + brief(opening, 80) : '') });
+    pushLog(conv, { kind: 'narr', tick: 1, text: povNarrate(conv.pov, ch, '来到' + loc.name + '。' + (loc.desc || '') + (loc.hook ? (' ' + loc.hook + '。') : '')) });
+    addMemory(conv, { text: '来到' + loc.name + '：' + (loc.desc || '') + (loc.hook ? ('。' + loc.hook) : ''), weight: 0.45, kind: 'place', tick: 1, locId: loc.id });
+    if (loc.hook) addMemory(conv, { text: loc.name + '的线索：' + loc.hook, weight: 0.35, kind: 'hook', tick: 1, locId: loc.id });
+    if (script && script.scenes && script.scenes.length) addMemory(conv, { text: '当前剧本《' + script.title + '》第一幕：' + script.scenes[0], weight: 0.4, kind: 'fact', tick: 1, locId: loc.id });
+    conv.createdAt = conv.createdAt || now(); conv.updatedAt = now();
   }
-  function ensureSceneStarted(w, sc) {
-    if (sc.started) return;
-    var locs = locsOf(w);
-    var loc = locs.filter(function (l) { return l.id === sc.locId; })[0] || locs[0];
-    sc.locId = loc.id;
-    sc.started = true;
-    sc.tick = 1;
-    pushLog(sc, { kind: 'narr', tick: 1, text: '来到' + loc.name + '。' + loc.desc + (loc.hook ? ' ' + loc.hook + '。' : '') + ' 故事从这里开始。' });
-    addMemory(sc, { text: '你来到' + loc.name + '：' + loc.desc, weight: 0.45, kind: 'place', tick: 1, locId: loc.id });
-    if (loc.hook) addMemory(sc, { text: loc.name + '的线索：' + loc.hook, weight: 0.35, kind: 'hook', tick: 1, locId: loc.id });
-    var mod0 = sc.moduleId ? moduleById(sc.moduleId) : null;
-    if (mod0) {
-      var act0 = mod0.scenes[sc.act] || mod0.scenes[0] || '';
-      pushLog(sc, { kind: 'system', tick: 1, text: '模组已启用：《' + mod0.title + '》' + (act0 ? ' · 第 ' + ((sc.act || 0) + 1) + ' 幕：' + act0 : '') });
-      addMemory(sc, { text: '模组《' + mod0.title + '》开场：' + (mod0.pitch || act0), weight: 0.42, kind: 'note', tick: 1, locId: loc.id });
+  function enterLocation(conv, w, loc) {
+    conv.tick++;
+    conv.locId = loc.id;
+    revealAround(w, loc.id);
+    var ch = charForConv(conv);
+    pushLog(conv, { kind: 'narr', tick: conv.tick, text: povNarrate(conv.pov, ch, '来到' + loc.name + '。' + (loc.desc || '') + (loc.hook ? (' ' + loc.hook + '。') : '')) });
+    addMemory(conv, { text: '来到' + loc.name + '：' + (loc.desc || '') + (loc.hook ? ('。' + loc.hook) : ''), weight: 0.4, kind: 'place', tick: conv.tick, locId: loc.id });
+    if (loc.hook) addMemory(conv, { text: loc.name + '的线索：' + loc.hook, weight: 0.32, kind: 'hook', tick: conv.tick, locId: loc.id });
+    conv.updatedAt = now();
+  }
+  function attemptTravel(conv, w, target) {
+    if (BUSY) return false;
+    if (!pluginOnConv(conv, 'map')) { toast('地图插件已关闭，不能按地点旅行。'); return false; }
+    var from = locById(w, conv.locId) || locsOf(w)[0];
+    var to = target; if (typeof target === 'string') to = locById(w, target) || locByName(w, target);
+    if (!to) return false;
+    if (to.id === from.id) { toast('你已经在' + to.name + '。'); return false; }
+    revealNode(w, to.id);
+    var plan = travelPlan(w, from.id, to.id);
+    if (!plan) return false;
+    var prog = 1;
+    if (conv.travel && conv.travel.to === to.id) prog = conv.travel.progress + 1;
+    revealNode(w, to.id);
+    if (prog < plan.steps) {
+      conv.travel = { to: to.id, name: to.name, progress: prog, total: plan.steps, via: plan.via };
+      conv.tick++; if (pluginOnConv(conv, 'time')) advanceTime(conv, 15);
+      revealNode(w, to.id);
+      var ch = charForConv(conv);
+      pushLog(conv, { kind: 'player', tick: conv.tick, text: '前往' + to.name });
+      pushLog(conv, { kind: 'system', tick: conv.tick, text: '行进中：前往' + to.name + '（' + prog + '/' + plan.steps + '）。' + (plan.via ? '途经' + plan.via + '。' : '') });
+      pushLog(conv, { kind: 'narr', tick: conv.tick, text: povNarrate(conv.pov, ch, '你离开' + from.name + '，沿路走向' + to.name + '。' + (plan.via ? ('路过' + plan.via + '，风里换了一种气味。') : '路比想象中更长。') + '再走一程就能到。') });
+      addMemory(conv, { text: '正在前往' + to.name + '：' + (plan.via || '途中'), weight: 0.3, kind: 'place', tick: conv.tick, locId: from.id });
+      conv.updatedAt = now(); save(); toast('行进中：' + prog + '/' + plan.steps); render(); return true;
     }
-    save();
+    conv.travel = null;
+    conv.locId = to.id;
+    conv.tick++;
+    if (pluginOnConv(conv, 'time')) advanceTime(conv, 15);
+    revealAround(w, to.id);
+    var ch2 = charForConv(conv);
+    pushLog(conv, { kind: 'player', tick: conv.tick, text: '前往' + to.name });
+    pushLog(conv, { kind: 'system', tick: conv.tick, text: '抵达：' + to.name + '。' });
+    pushLog(conv, { kind: 'narr', tick: conv.tick, text: '抵达：' + to.name + '。' + (to.desc || '') + (to.hook ? (' ' + to.hook + '。') : '') });
+    addMemory(conv, { text: '来到' + to.name + '：' + (to.desc || '') + (to.hook ? ('。' + to.hook) : ''), weight: 0.4, kind: 'place', tick: conv.tick, locId: to.id });
+    if (to.hook) addMemory(conv, { text: to.name + '的线索：' + to.hook, weight: 0.32, kind: 'hook', tick: conv.tick, locId: to.id });
+    conv.updatedAt = now(); save(); toast('抵达：' + to.name); render(); return true;
   }
-  function enterScene(worldId, locId) {
-    var w = S.worlds[worldId]; if (!w) return;
-    var sc = ensureScene(worldId);
-    var locs = locsOf(w);
-    var loc = locs.filter(function (l) { return l.id === locId; })[0] || locs[0];
-    if (!sc.started) {
-      sc.locId = loc.id;
-      ensureSceneStarted(w, sc);
-      save();
-      go('#/scene/' + enc(worldId));
-      return;
-    }
-    if (sc.locId !== loc.id) {
-      var prev = locs.filter(function (l) { return l.id === sc.locId; })[0];
-      sc.locId = loc.id;
-      sc.tick += 1;
-      pushLog(sc, { kind: 'travel', tick: sc.tick, text: '你从' + (prev ? prev.name : '上一处') + '来到' + loc.name + '。' + loc.desc + (loc.hook ? ' ' + loc.hook + '。' : '') });
-      addMemory(sc, { text: '你来到' + loc.name + '：' + loc.desc, weight: 0.4, kind: 'place', tick: sc.tick, locId: loc.id });
-      if (loc.hook) addMemory(sc, { text: loc.name + '的线索：' + loc.hook, weight: 0.32, kind: 'hook', tick: sc.tick, locId: loc.id });
-      save();
-    }
-    go('#/scene/' + enc(worldId));
+  function locByName(w, name) {
+    var n = String(name || '').trim(); if (!n) return null; var out = null;
+    locsOf(w).forEach(function (l) { if (!out && (l.name === n || n.indexOf(l.name) >= 0)) out = l; });
+    return out;
   }
-  function restScene(worldId) {
-    var sc = ensureScene(worldId); if (!sc || !sc.downed) return;
-    sc.downed = false;
-    sc.tick += 1;
-    sc.stats.body = Math.min(10, Number(sc.stats.body || 0) + 3);
-    sc.stats.sanity = Math.min(10, Number(sc.stats.sanity || 0) + 1);
-    pushLog(sc, { kind: 'narr', tick: sc.tick, text: '你靠着墙坐了一会儿，慢慢把气喘匀。伤口还在，但你已经能站起来了。' });
-    pushLog(sc, { kind: 'system', tick: sc.tick, text: '休整：体质 +3，理智 +1。' });
-    addMemory(sc, { text: '你倒下后休整了一会儿，重新站了起来。', weight: 0.3, kind: 'note', tick: sc.tick, locId: sc.locId });
-    save();
-    render();
+  function pluginOnConv(conv, pid) {
+    if (conv.plugins && typeof conv.plugins[pid] === 'boolean') return conv.plugins[pid];
+    return pluginOn(conv.worldId, pid);
   }
+  function setConvPlugin(conv, pid, on) { if (!conv.plugins) conv.plugins = {}; conv.plugins[pid] = !!on; }
 
+  /* ---------- 检定与回合 ---------- */
   function detectRule(text) {
     var t = String(text || '');
-    var rules = [
-      { stat: 'body', name: '体质', re: /(攻击|动手|拔剑|砍|刺|踢|推倒|拽|跳|爬|撬|追|冲|闯|搬|抬|游|砸|挡|打|抓|躲|跑|翻|举|扛)/ },
-      { stat: 'sanity', name: '理智', re: /(调查|检查|搜查|辨认|分析|回忆|破解|潜行|观察|端详|研究|细看|痕迹|看看|查看|窥|听|嗅|读|找)/ },
-      { stat: 'fame', name: '声望', re: /(说服|交涉|威胁|骗|撒谎|劝|质问|求|谈判|打听|询问|谈|问|请求|命令|招呼|喊)/ }
-    ];
-    for (var i = 0; i < rules.length; i++) { if (rules[i].re.test(t)) return rules[i]; }
-    if (/(d20|检定|掷骰)/i.test(t)) return rules[0];
+    if (/(攻击|动手|拔剑|砍|刺|踢|推倒|拽|跳|爬|撬|追|冲|闯|搬|抬|游|砸|挡|打|抓|躲|跑|翻|举|扛)/.test(t)) return { stat: 'body', name: '体质' };
+    if (/(调查|检查|搜查|辨认|分析|回忆|破解|潜行|观察|端详|研究|细看|痕迹|看看|查看|窥|听|嗅|读|找)/.test(t)) return { stat: 'sanity', name: '理智' };
+    if (/(说服|交涉|威胁|骗|撒谎|劝|质问|求|谈判|打听|询问|谈|问|请求|命令|招呼|喊)/.test(t)) return { stat: 'fame', name: '声望' };
+    if (/(d20|检定|掷骰)/i.test(t)) return { stat: 'body', name: '体质' };
     return null;
   }
-
   function detectMode(text) {
     var t = String(text || '');
-    var adv = /(优势|有利|占优|把握很大)/.test(t);
-    var dis = /(劣势|不利|被压制|处于下风)/.test(t);
-    if (adv && !dis) return 'advantage';
-    if (dis && !adv) return 'disadvantage';
+    if (/(优势|有利|占优|把握很大)/.test(t)) return 'advantage';
+    if (/(劣势|不利|被压制|处于下风)/.test(t)) return 'disadvantage';
     return 'normal';
   }
-
-  function localNarration(w, loc, action, check, used, sc, ch) {
-    var parts = [];
+  function localNarration(w, loc, action, check, used, conv, ch) {
+    var t = '';
     if (check) {
-      parts.push('骰子落定：d20=' + check.roll + (check.mode === 'advantage' ? '（优势，两次取高）' : check.mode === 'disadvantage' ? '（劣势，两次取低）' : '') + '，' + check.modName + ' ' + check.mod + '，合计 ' + check.total + '，难度 ' + check.dc + '。');
-      if (check.nat20) parts.push('掷出 20，顺势。');
-      else if (check.nat1) parts.push('掷出 1，逆势。');
+      var modeTag = check.mode === 'advantage' ? '（优势取高）' : check.mode === 'disadvantage' ? '（劣势取低）' : '';
+      t += '骰子落定：d20 ' + check.roll + (check.rolls && check.rolls.length > 1 ? ('／' + check.rolls.join('／') + modeTag) : '') + ' + ' + check.modName + ' ' + check.mod + ' = ' + check.total + '，难度 ' + check.dc + '，' + (check.ok ? '成功。' : '失败。') + ' ';
     }
-    var modRef = activeModule(sc);
-    if (modRef) {
-      var actText = modRef.scenes[sc.act] || '';
-      parts.push('模组《' + modRef.title + '》第 ' + ((sc.act || 0) + 1) + ' 幕' + (actText ? '：' + actText + '。' : '。'));
-    }
-    if (check && check.ok) {
-      var okLines = ['事情办成了。', '你的动作没有落空。', '这一手接住了。'];
-      parts.push(okLines[hashStr(action + sc.tick) % 3] + (loc.hook ? '你还注意到：' + loc.hook + '。' : '周围安静了一拍，像在等你往下说。'));
-      if (check.nat20) parts.push('额外的线索落进你手里——这里的秘密，比你原以为的更值得追。');
-    } else if (check && !check.ok) {
-      if (check.stat === 'body') parts.push('你的动作慢了半拍，没能完全挡住。' + (loc.hook ? '慌乱里，你瞥见：' + loc.hook + '。' : '你稳住了身形，却还是吃了亏。'));
-      else if (check.stat === 'sanity') parts.push('那一刻，你看见的画面多出一层影子。' + (loc.hook ? loc.hook + '——你不敢确定自己是不是看错了。' : '你分不清哪一层才是真的。'));
-      else parts.push('对方没有顺着你的话往下接，空气凉了下来。' + (loc.hook ? '在场的人似乎都更在意：' + loc.hook + '。' : '你的面子折了一点，事情却更清楚了。'));
-      if (check.nat1) parts.push('而且，你把柄落在了别人眼里。');
-    } else {
-      var lines = ['你做了想做的事。', '你按心里的主意动了。', '你把这句话说完了。'];
-      parts.push(lines[hashStr(action + sc.tick) % 3] + (loc.hook ? ' ' + loc.hook + '——它没有躲开你的目光。' : ' ' + loc.name + '很安静，只有你自己的呼吸声。'));
-    }
-    if (used) parts.push('旧事浮上来：' + trimTo(used.text, 64) + '。它让这一步' + (check && !check.ok ? '分了神' : '更稳了一点') + '。');
-    if (!check) parts.push('要做有风险的事时，写清「做什么、对谁做、做到什么程度」，判定会更容易接住你。');
-    return parts.join('');
-  }
-
-  function buildPrompt(w, loc, sc, action, check, used, ch) {
-    var stats = sc.stats;
-    var mems = (sc.memories || []).filter(function (m) { return (m.tick || 0) <= sc.tick; }).slice(-12).map(function (m) { return '· ' + m.text; }).join('\n');
-    var voiceOn = pluginOn(w.id, 'voice');
-    var modRef = activeModule(sc);
-    var facts = (w.facts || []).slice(-10);
-    var inv = (sc.inventory || []).slice(-10);
-    var system = '你是《夜航·世界书》的文字跑团旁白。用中文写作，文风克制、具体、有画面感，像一本旧书的旁白。规则：\n' +
-      '1. 只描写玩家行动的结果、环境与在场者的反应；不替玩家决定下一步，不添加玩家没有说过的行动。\n' +
-      '2. 严格遵守给出的检定结果：成功就是成功，失败就是失败，不要把失败写成成功。\n' +
-      '3. 可以自然呼应一条旧记忆，但不要生硬复述记忆原文。\n' +
-      '4. 不要输出标题、列表、骰子数字或规则说明。\n' +
-      (voiceOn ? '5. 人味语感：避开「仿佛」「不禁」「这一刻」这类套话，长短句交错；最后一句落在一个具体的动作、物件或声音上。\n' : '') + '\n' +
-      '世界书：《' + w.name + '》\n背景：' + w.background + '\n世界规则：' + (w.rules || '（无额外规则，使用核心 D20）') + '\n' +
-      (facts.length ? '世界已确认的设定：\n' + facts.map(function (f) { return '· ' + f; }).join('\n') + '\n' : '') +
-      (modRef ? '当前模组：《' + modRef.title + '》，第 ' + ((sc.act || 0) + 1) + ' 幕：' + (modRef.scenes[sc.act] || '（自由推进）') + '。\n' : '') +
-      (inv.length ? '随身物品：' + inv.map(function (i) { return i.name + (i.note ? '（' + i.note + '）' : ''); }).join('、') + '。\n' : '') +
-      '当前地点：' + loc.name + '——' + loc.desc + (loc.hook ? '（线索：' + loc.hook + '）' : '') + '\n' +
-      '角色：' + ch.name + '（' + (ch.role || '旅人') + '），体质 ' + stats.body + '/10、理智 ' + stats.sanity + '/10、声望 ' + stats.fame + '/10。\n' +
-      '最近记忆：\n' + (mems || '（暂无）');
-    var user = '玩家行动：' + action + '\n';
+    var line = scriptActiveLine(conv);
+    if (line) t += '【' + brief(line, 50) + '】';
+    var locs = locsOf(w);
     if (check) {
-      var modeTxt = check.mode === 'advantage' ? '（优势：两次取高）' : check.mode === 'disadvantage' ? '（劣势：两次取低）' : '';
-      user += '检定结果（必须遵守）：' + check.label + modeTxt + '，d20=' + check.roll + '，' + check.modName + '=' + check.mod + '，合计 ' + check.total + '，难度 ' + check.dc + '，结果是「' + (check.ok ? '成功' : '失败') + '」。';
-      if (check.rolls && check.rolls.length > 1) user += '两次骰面：' + check.rolls.join('、') + '，取 ' + check.roll + '。';
-      if (check.nat20) user += '掷出自然 20，格外顺遂，可以多给一层信息。';
-      else if (check.nat1) user += '掷出自然 1，失败且留下把柄。';
-      user += '\n';
+      var okLines = [
+        '你把' + (loc.desc || loc.name) + '的细节重新看了一遍。' + (loc.hook || '有些东西在动。'),
+        '事情比预想中顺一些。' + (loc.hook || '你握住了一个可以往下追的线头。'),
+        '手比念头快半步，这一手接住了。' + (loc.hook || '')
+      ];
+      var failLines = [
+        '事情没那么顺。' + (loc.desc || loc.name) + '里起了新的动静，你退了一步。',
+        '你试着把局面拢住，但' + (loc.hook || '有什么在背后看着你') + '。',
+        '迟了一拍。' + (loc.hook || '你没能抓住那点变化。')
+      ];
+      var arr = check.ok ? okLines : failLines;
+      t += arr[hashStr(action + conv.tick) % arr.length] + ' ';
     } else {
-      user += '本回合没有检定，只做叙述。\n';
+      var neutral = [
+        '你按自己的节奏行事。' + (loc.desc || loc.name) + '没有立刻回应，但风、光与人的目光都在动。',
+        '你停了半步，' + (loc.hook || loc.name) + ' —— 这句话落在空气里，谁先动，谁就得多想一层。',
+        '你把这句话说出口。' + (loc.desc || '') + '。周围暂时没有别的变化，但线索已经记下了。'
+      ];
+      t += neutral[hashStr(action + conv.tick) % neutral.length] + ' ';
     }
-    if (used) user += '可以自然带到的旧记忆：' + used.text + '\n';
-    user += '请只写旁白正文，80 到 180 字。';
-    return { system: system, user: user };
+    if (used) t += '旧事浮上来：' + brief(used.text, 42) + '。';
+    return povNarrate(conv.pov, ch, t.trim());
   }
-
+  function buildPrompt(w, loc, conv, action, check, used, ch) {
+    var voiceOn = pluginOnConv(conv, 'voice');
+    var sys = [
+      '你是《夜航 · 世界书》的旁白，用中文写一段沉浸式的桌面跑团旁白，只写旁白正文。',
+      '遵守世界书设定与规则，不替玩家做决定，不编造与已检索记忆冲突的事实。',
+      '旁白长度 80 到 180 字，句子具体，落在动作、物件和人的反应上。',
+      '当前地点、时间、在场人物与检定结果都要自然融入，不要列出小说式的标题或标签。'
+    ];
+    if (voiceOn) sys.push('人味语感已开启：避免翻译腔、套话与排比；长短句交错，句尾落在具体的动作或物件上。');
+    var script = convScript(conv);
+    var bg = '【世界书】' + w.name + '\n' + w.background;
+    if (w.rules) bg += '\n【世界规则】' + w.rules;
+    var facts = (w.facts || []).concat(conv.facts || []);
+    if (facts.length) bg += '\n【已知事实】' + facts.slice(-8).join('；');
+    if (script) {
+      bg += '\n【当前剧本】《' + script.title + '》' + (script.pitch ? '：' + script.pitch : '');
+      var line = scriptActiveLine(conv); if (line) bg += '\n【当前一幕】' + line;
+      if (script.hooks && script.hooks.length) bg += '\n【钩子】' + script.hooks.join('；');
+    }
+    var inv = (conv.inventory || []).map(function (it) { return it.name + (it.note ? '（' + it.note + '）' : ''); });
+    var body = '【地点】' + loc.name + (loc.desc ? '：' + loc.desc : '') + (loc.hook ? '；钩子：' + loc.hook : '');
+    if (pluginOnConv(conv, 'time')) body += '\n【时间】' + timeLabel(conv);
+    body += '\n【叙述视角】' + povName(conv.pov);
+    body += '\n【角色】' + ch.name + '（' + ch.role + '），体质 ' + conv.stats.body + '／理智 ' + conv.stats.sanity + '／声望 ' + conv.stats.fame;
+    if (inv.length) body += '\n【物品】' + inv.join('、');
+    var recent = (conv.memories || []).filter(function (m) { return !m.archived; }).slice(-6).map(function (m) { return '· ' + m.text; });
+    if (recent.length) body += '\n【最近记忆】\n' + recent.join('\n');
+    var user = '【玩家行动】' + action;
+    if (check) {
+      user += '\n【检定】' + check.label + (check.mode === 'advantage' ? '（优势）' : check.mode === 'disadvantage' ? '（劣势）' : '') + '：d20=' + check.roll + (check.rolls && check.rolls.length > 1 ? '（骰面 ' + check.rolls.join('、') + '）' : '') + ' + ' + check.modName + '=' + check.mod + '，合计 ' + check.total + '，难度 ' + check.dc + '，' + (check.ok ? '成功' : '失败') + (check.nat20 ? '（自然 20）' : check.nat1 ? '（自然 1）' : '');
+    }
+    if (used) user += '\n【可能被想起的旧事】' + used.text;
+    user += '\n请只写旁白正文，80 到 180 字。';
+    return { system: sys.join('\n') + '\n' + bg, user: body + '\n\n' + user };
+  }
   function humanizeText(text) {
-    var t = String(text || '');
-    if (!t) return '';
+    var t = String(text || '').trim(); if (!t) return '';
     t = t.replace(/仿佛/g, '像').replace(/不禁/g, '').replace(/这一刻/g, '此时').replace(/似乎/g, '像是').replace(/缓缓/g, '慢慢');
     t = t.replace(/总而言之[，,]?/g, '').replace(/综上所述[，,]?/g, '').replace(/不难发现[，,]?/g, '');
-    t = t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/[，,]\s*([。！？])/g, '$1');
-    t = t.trim();
+    t = t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/[，,]\s*([。！？])/g, '$1').trim();
     if (t.length > 0 && !/[。！？…」』”]$/.test(t)) t += '。';
     return t;
   }
-
-  function onlineReady() {
-    return !!(S.settings && S.settings.apiKey && window.NightNative && typeof window.NightNative.chat === 'function');
-  }
+  function onlineReady() { return !!(S.settings && S.settings.apiKey && window.NightNative && typeof window.NightNative.chat === 'function'); }
   function streamChat(opts) {
     var id = 'cb-' + (++CB_SEQ) + '-' + Date.now();
     STREAMS[id] = { onDelta: opts.onDelta, onDone: opts.onDone };
-    try {
-      window.NightNative.chat(opts.apiKey, opts.baseUrl, opts.model, opts.system, opts.user, id);
-    } catch (e) {
-      delete STREAMS[id];
-      if (opts.onDone) opts.onDone(false, '');
+    try { window.NightNative.chat(opts.apiKey, opts.baseUrl, opts.model, opts.system, opts.user, id); }
+    catch (e) { delete STREAMS[id]; if (opts.onDone) opts.onDone(false, ''); }
+  }
+  window.__nvDelta = function (id, piece) { var s = STREAMS[id]; if (s && s.onDelta) s.onDelta(String(piece == null ? '' : piece)); };
+  window.__nvDone = function (id, ok, text) { var s = STREAMS[id]; if (!s) return; delete STREAMS[id]; if (s.onDone) s.onDone(!!ok, String(text == null ? '' : text)); };
+
+  function advanceScriptIfNeeded(conv, text) {
+    var s = convScript(conv); if (!s || !s.scenes || s.scenes.length < 2) return;
+    var cur = s.scenes[Math.min(conv.act || 0, s.scenes.length - 1)];
+    var m = String(cur).match(/^([^：:]+)[：:]/);
+    var loc = locById(composeWorld(conv), conv.locId);
+    if ((m && loc && loc.name && m[1] === loc.name) || conv.tick >= ((conv.act || 0) + 1) * 4) {
+      if ((conv.act || 0) < s.scenes.length - 1) { conv.act = (conv.act || 0) + 1; }
     }
   }
-  window.__nvDelta = function (id, piece) {
-    var s = STREAMS[id];
-    if (s && s.onDelta) s.onDelta(String(piece == null ? '' : piece));
-  };
-  window.__nvDone = function (id, ok, text) {
-    var s = STREAMS[id]; if (!s) return;
-    delete STREAMS[id];
-    if (s.onDone) s.onDone(!!ok, String(text == null ? '' : text));
-  };
-
-  function runTurn(worldId, text) {
+  function runTurn(convId, text) {
     if (BUSY) return;
-    text = String(text || '').trim();
-    if (!text) { toast('先写下你要做什么。'); return; }
-    var w = S.worlds[worldId]; if (!w) return;
-    var sc = ensureScene(worldId); ensureSceneStarted(w, sc);
-    var locs = locsOf(w);
-    var loc = locs.filter(function (l) { return l.id === sc.locId; })[0] || locs[0];
-    var turn = ++sc.tick;
-    pushLog(sc, { kind: 'player', text: text, tick: turn });
-    var just = addMemory(sc, { text: '你说：' + text, weight: 0.35, kind: 'action', tick: turn, locId: loc.id });
-    var recalled = recallMemories(sc, text, 3, turn);
-    var rule = detectRule(text);
-    var mode = detectMode(text);
-    var check = null;
+    text = String(text || '').trim(); if (!text) { toast('先写下你要做什么。'); return; }
+    var conv = S.conversations[convId]; if (!conv) return;
+    var w = composeWorld(conv); if (!w) return;
+    ensureConvStarted(conv, w);
+    revealForText(w, text);
+    var loc = locById(w, conv.locId) || locsOf(w)[0];
+    var ch = charForConv(conv);
+    if (!conv.stats) conv.stats = { body: ch.body, sanity: ch.sanity, fame: ch.fame };
+    var travel = parseTravelIntent(text);
+    if (travel) {
+      var target = locByName(w, travel);
+      if (target) {
+        var okTravel = attemptTravel(conv, w, target);
+        if (okTravel) return;
+      }
+    }
+    var turn = ++conv.tick;
+    if (pluginOnConv(conv, 'time')) advanceTime(conv, 10);
+    advanceScriptIfNeeded(conv, text);
+    pushLog(conv, { kind: 'player', text: text, tick: turn });
+    addMemory(conv, { text: '在' + loc.name + '，你说：' + brief(text, 60), weight: 0.35, kind: 'action', tick: turn, locId: loc.id });
+    var recalled = recallMemories(conv, text, 3, turn);
+    var rule = detectRule(text), mode = detectMode(text), check = null;
     if (rule) {
       var dc = /(极难|不可能)/.test(text) ? 16 : /(困难|危险|强行|硬闯|拼命|冒险)/.test(text) ? 13 : 10;
       var rolls = [1 + Math.floor(Math.random() * 20)];
       if (mode !== 'normal') rolls.push(1 + Math.floor(Math.random() * 20));
       var roll = mode === 'advantage' ? Math.max.apply(null, rolls) : mode === 'disadvantage' ? Math.min.apply(null, rolls) : rolls[0];
-      var mod = Number(sc.stats[rule.stat] || 0);
-      var total = roll + mod;
-      var nat20 = roll === 20, nat1 = roll === 1;
-      var ok = total >= dc;
-      if (nat20) ok = true;
-      if (nat1) ok = false;
-      var modeTag = mode === 'advantage' ? '（优势）' : mode === 'disadvantage' ? '（劣势）' : '';
+      var mod = Number(conv.stats[rule.stat] || 0); var total = roll + mod;
+      var nat20 = roll === 20, nat1 = roll === 1; var ok = total >= dc; if (nat20) ok = true; if (nat1) ok = false;
       check = { label: rule.name + '检定', stat: rule.stat, modName: rule.name, mod: mod, dc: dc, roll: roll, rolls: rolls, mode: mode, total: total, ok: ok, nat20: nat20, nat1: nat1 };
-      pushLog(sc, { kind: 'dice', tick: turn, roll: roll, rolls: rolls, mode: mode, mod: mod, modName: rule.name, dc: dc, total: total, ok: ok, nat20: nat20, nat1: nat1 });
-      addMemory(sc, { text: rule.name + '检定' + modeTag + '：d20=' + roll + '，' + rule.name + '=' + mod + '，合计 ' + total + '，难度 ' + dc + '，' + (ok ? '成功' : '失败'), weight: 0.26, kind: 'dice', tick: turn, locId: loc.id });
+      pushLog(conv, { kind: 'dice', tick: turn, roll: roll, rolls: rolls, mode: mode, mod: mod, modName: rule.name, dc: dc, total: total, ok: ok, nat20: nat20, nat1: nat1 });
+      addMemory(conv, { text: rule.name + '检定' + (mode === 'advantage' ? '（优势）' : mode === 'disadvantage' ? '（劣势）' : '') + '：d20=' + roll + '，' + rule.name + '=' + mod + '，合计 ' + total + '，难度 ' + dc + '，' + (ok ? '成功' : '失败'), weight: 0.26, kind: 'dice', tick: turn, locId: loc.id });
       if (!ok) {
-        sc.stats[rule.stat] = Math.max(0, Number(sc.stats[rule.stat] || 0) - 1);
-        if (rule.stat === 'body' && sc.stats.body <= 0) {
-          sc.downed = true;
-          pushLog(sc, { kind: 'system', tick: turn, text: '体质归零：你倒下了。先休整，再继续。' });
-        }
-        if (nat1) sc.stats.fame = Math.max(0, Number(sc.stats.fame || 0) - 1);
-      } else if (nat20) {
-        sc.stats[rule.stat] = Math.min(10, Number(sc.stats[rule.stat] || 0) + 1);
-      }
+        conv.stats[rule.stat] = Math.max(0, Number(conv.stats[rule.stat] || 0) - 1);
+        if (rule.stat === 'body' && conv.stats.body <= 0) { conv.downed = true; pushLog(conv, { kind: 'system', tick: turn, text: '体质归零：你倒下了。先休整，再继续。' }); }
+        if (nat1) conv.stats.fame = Math.max(0, Number(conv.stats.fame || 0) - 1);
+      } else if (nat20) { conv.stats[rule.stat] = Math.min(10, Number(conv.stats[rule.stat] || 0) + 1); }
     }
     var used = recalled.length ? recalled[0] : null;
-    if (used) {
-      var wt = Number(used.weight || 0.3);
-      used.weight = Math.min(1, wt + 0.08 * (1 - wt));
-      used.recalls = (used.recalls || 0) + 1;
-      used.lastRecalled = turn;
-    }
-    var ch = activeChar();
-    var fallback = localNarration(w, loc, text, check, used, sc, ch);
-    save();
+    if (used) { var wt = Number(used.weight || 0.3); used.weight = Math.min(1, wt + 0.08 * (1 - wt)); used.recalls = (used.recalls || 0) + 1; used.lastRecalled = turn; }
+    var fallback = localNarration(w, loc, text, check, used, conv, ch);
+    conv.updatedAt = now(); save();
     if (onlineReady()) {
       BUSY = true;
-      var entry = pushLog(sc, { kind: 'narr', text: '', pending: true, tick: turn });
-      save();
-      render();
-      var prompt = buildPrompt(w, loc, sc, text, check, used, ch);
+      var entry = pushLog(conv, { kind: 'narr', text: '', pending: true, tick: turn });
+      save(); render();
+      var prompt = buildPrompt(w, loc, conv, text, check, used, ch);
       var acc = '';
       streamChat({
         apiKey: S.settings.apiKey, baseUrl: S.settings.baseUrl, model: S.settings.model,
         system: prompt.system, user: prompt.user,
-        onDelta: function (piece) {
-          acc += piece;
-          var node = document.querySelector('[data-eid="' + entry.id + '"] .narr-text');
-          if (node) {
-            node.textContent = acc;
-            var lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight;
-          }
-        },
+        onDelta: function (piece) { acc += piece; var node = document.querySelector('[data-eid="' + entry.id + '"] .narr-text'); if (node) { node.textContent = acc; var lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight; } },
         onDone: function (ok, full) {
           var got = String(full || acc || '').trim();
-          if (ok && got && pluginOn(w.id, 'voice')) {
-            try {
-              var polished = humanizeText(got);
-              if (polished && polished.length >= Math.min(20, got.length)) got = polished;
-            } catch (e) { /* 润色失败就用原文 */ }
-          }
-          entry.text = (ok && got) ? got : fallback;
-          entry.pending = false;
-          addMemory(sc, { text: entry.text, weight: 0.3, kind: 'note', tick: turn, locId: loc.id });
-          save();
-          BUSY = false;
+          if (ok && got && pluginOnConv(conv, 'voice')) { try { var polished = humanizeText(got); if (polished && polished.length >= Math.min(20, got.length)) got = polished; } catch (e) {} }
+          entry.text = (ok && got) ? got : fallback; entry.pending = false;
+          addMemory(conv, { text: entry.text, weight: 0.3, kind: 'note', tick: turn, locId: loc.id });
+          conv.updatedAt = now(); save(); BUSY = false;
           if (!ok || !got) toast('在线叙事没有返回，已按本地规则继续。');
           render();
         }
       });
       return;
     }
-    pushLog(sc, { kind: 'narr', text: fallback, tick: turn });
-    addMemory(sc, { text: fallback, weight: 0.3, kind: 'note', tick: turn, locId: loc.id });
-    save();
-    render();
+    pushLog(conv, { kind: 'narr', text: fallback, tick: turn });
+    addMemory(conv, { text: fallback, weight: 0.3, kind: 'note', tick: turn, locId: loc.id });
+    conv.updatedAt = now();
+    save(); render();
   }
-
-  function submitAction(worldId) {
+  function parseTravelIntent(text) {
+    var t = String(text || '').trim();
+    var m = t.match(/(?:前往|去往|走向|走向|走向|动身去|动身前往|去|赶往|走到|回到)\s*([^，。；！？\s]{2,12})/);
+    if (!m) return '';
+    return m[1].replace(/[吧啊呀。！？]+$/, '');
+  }
+  function submitAction(convId) {
     if (BUSY) return;
     var input = $('#action-input'); if (!input) return;
-    var text = input.value.trim();
-    if (!text) { toast('先写下你要做什么。'); input.focus(); return; }
-    input.value = '';
-    runTurn(worldId, text);
+    var text = input.value.trim(); if (!text) { toast('先写下你要做什么。'); input.focus(); return; }
+    input.value = ''; runTurn(convId, text);
+  }
+  function restScene(convId) {
+    var conv = S.conversations[convId]; if (!conv) return;
+    conv.stats.body = Math.min(10, conv.stats.body + 3); conv.stats.sanity = Math.min(10, conv.stats.sanity + 1);
+    if (conv.downed && conv.stats.body > 0) conv.downed = false;
+    conv.tick++; if (pluginOnConv(conv, 'time')) advanceTime(conv, 30);
+    pushLog(conv, { kind: 'system', tick: conv.tick, text: '你停下来休整了一阵：体质 ' + conv.stats.body + '，理智 ' + conv.stats.sanity + '。' });
+    pushLog(conv, { kind: 'narr', tick: conv.tick, text: '你把呼吸放缓，检查了身上的伤。又过了一会儿，才重新站起来。' });
+    conv.updatedAt = now(); save(); render();
   }
 
-  /* ---------- 视图辅助 ---------- */
+  /* ---------- 单框创作：AI 拆分 + 本地兜底 ---------- */
+  function cleanJsonText(s) {
+    var t = String(s || '').trim();
+    t = t.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    var a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a >= 0 && b > a) t = t.slice(a, b + 1);
+    try { return JSON.parse(t); } catch (e) { return null; }
+  }
+  function aiSplit(kind, text, cb) {
+    if (!onlineReady()) { cb(null); return; }
+    var schema = kind === 'script'
+      ? '{"title":"剧本名","level":"1–3 级","players":"1–4 人","length":"3 次聚会","pitch":"一段梗概","scenes":["第一幕：...","第二幕：..."],"hooks":["钩子1","钩子2"],"reward":"报酬"}'
+      : kind === 'char'
+        ? '{"name":"姓名","role":"身份","desc":"一句话简介","gear":"装备","quote":"口头禅","body":8,"sanity":8,"fame":2}'
+        : '{"name":"世界书名","background":"背景与氛围","rules":"世界的魔法浓度、法则与禁忌，每条一行","locations":["地名|描述|钩子"],"legends":["传说或历史一条","..."]}';
+    var kindName = kind === 'world' ? '主世界书' : kind === 'dlc' ? 'DLC 世界书（只追加新地点、新规则、新传说，不重写主书）' : kind === 'script' ? '剧本' : '角色';
+    var system = '你是《夜航 · 世界书》的内容拆分助手。把用户写的一段中文原文拆成' + kindName + '的字段，只输出一个严格合法的 JSON 对象，不要 markdown 代码块，不要多余解释。字段结构：' + schema + '。原文里没有的内容可以留空或用合理的简短补全，但不要丢掉原文的事实。';
+    var user = '请拆分下面这段原文：\n' + String(text || '').slice(0, 4000);
+    var acc = '';
+    streamChat({ apiKey: S.settings.apiKey, baseUrl: S.settings.baseUrl, model: S.settings.model, system: system, user: user,
+      onDelta: function (piece) { acc += piece; },
+      onDone: function (ok, full) {
+        var got = String(full || acc || '').trim();
+        var data = ok ? cleanJsonText(got) : null;
+        if (data) { try { cb(data); return; } catch (e) {} }
+        cb(null);
+      }
+    });
+  }
+  function parseLocLine(line) {
+    var t = String(line || '').trim().replace(/^[-·•*]\s*/, '').replace(/^\d+[.、]\s*/, '');
+    if (!t) return null;
+    var parts = t.split(/[|｜]/).map(function (x) { return x.trim(); });
+    if (parts.length >= 2) return { name: parts[0].slice(0, 30), desc: (parts[1] || '').slice(0, 200), hook: (parts[2] || '').slice(0, 200) };
+    var m = t.match(/^([^：:]{2,16})[：:](.+)$/);
+    if (m) {
+      var rest = m[2]; var hook = ''; var hm = rest.split(/[；;]/);
+      var desc = hm[0]; if (hm[1]) hook = hm[1];
+      return { name: m[1].slice(0, 30), desc: desc.slice(0, 200), hook: hook.slice(0, 200) };
+    }
+    return null;
+  }
+  function parseWorldDraft(text, fallbackName) {
+    var lines = splitLines(text);
+    var d = { kind: 'world', name: '', background: '', rules: '', locations: [], legends: [], history: [], rumors: [], mapText: '' };
+    if (!lines.length) return d;
+    var first = lines[0];
+    var mName = String(text).match(/《([^》]{1,30})》/);
+    var idx = 0;
+    if (mName) d.name = mName[1];
+    else if (first.length <= 24 && !/[。！？；]/.test(first) && !/^[【\[]/.test(first)) { d.name = first; idx = 1; }
+    if (!d.name) d.name = fallbackName || brief(lines[0], 14);
+    var sec = 'bg'; var bg = []; var rules = []; var legends = []; var history = []; var rumors = [];
+    for (var i = idx; i < lines.length; i++) {
+      var line = lines[i];
+      var clean = line.replace(/^[【\[]([^】\]]+)[】\]]\s*/, function (_, k) { sec = ''; return '@@' + k; });
+      if (clean.charAt(0) === '@@') { var key = clean.slice(2); sec = /规则|法则|魔法/.test(key) ? 'rules' : /地点|地图/.test(key) ? 'loc' : /传说|历史/.test(key) ? 'legend' : /传闻/.test(key) ? 'rumor' : 'bg'; line = ''; continue; }
+      if (/^(世界书|世界名称|书名|标题)[：:]/.test(line)) { if (!d.name || d.name === fallbackName) d.name = line.replace(/^[^：:]+[：:]/, '').trim().slice(0, 40); continue; }
+      if (/^(背景|简介|世界观)[：:]/.test(line)) { sec = 'bg'; bg.push(line.replace(/^[^：:]+[：:]/, '').trim()); continue; }
+      if (/^(规则|法则|规律)[：:]/.test(line)) { sec = 'rules'; rules.push(line.replace(/^[^：:]+[：:]/, '').trim()); continue; }
+      if (/^(地点|地点列表)[：:]/.test(line)) { sec = 'loc'; line = line.replace(/^[^：:]+[：:]/, '').trim(); if (!line) continue; }
+      if (/^(传说|历史)[：:]/.test(line)) { sec = 'legend'; legends.push(line.replace(/^[^：:]+[：:]/, '').trim()); continue; }
+      if (/^(传闻|流言)[：:]/.test(line)) { sec = 'rumor'; rumors.push(line.replace(/^[^：:]+[：:]/, '').trim()); continue; }
+      if (/^(地图)[：:]/.test(line)) { d.mapText = line.replace(/^[^：:]+[：:]/, '').trim(); continue; }
+      if (sec === 'loc' || /[|｜]/.test(line)) { var loc = parseLocLine(line); if (loc) { d.locations.push(loc); continue; } }
+      if (sec === 'rules') { rules.push(line); continue; }
+      if (sec === 'legend') { legends.push(line); continue; }
+      if (sec === 'rumor') { rumors.push(line); continue; }
+      bg.push(line);
+    }
+    if (!bg.length && !rules.length && !d.locations.length) bg = lines.slice(idx);
+    d.background = bg.join('\n').trim(); d.rules = rules.join('\n').trim();
+    d.legends = legends.filter(Boolean); d.history = history; d.rumors = rumors.filter(Boolean);
+    d.locations = uniqueBy(d.locations, function (l) { return l.name; });
+    return d;
+  }
+  function parseScriptDraft(text, worldId) {
+    var lines = splitLines(text);
+    var d = { title: '', level: '1–3 级', players: '1–4 人', length: '3 次聚会', pitch: '', scenes: [], hooks: [], reward: '' };
+    if (!lines.length) { d.title = '未命名剧本'; return d; }
+    var m = String(text).match(/《([^》]{1,30})》/);
+    var start = 0;
+    if (m) d.title = m[1];
+    else if (lines[0].length <= 26 && !/[。！？]/.test(lines[0])) { d.title = lines[0]; start = 1; }
+    var sec = 'pitch'; var pitch = [];
+    for (var i = start; i < lines.length; i++) {
+      var line = lines[i];
+      if (/^(第?[0-9一二三四五六七八九十]+[幕场章节]|场景[：:]|幕[：:])/.test(line)) { sec = 'scenes'; if (!/^第?[0-9一二三四五六七八九十]+[幕场章节]/.test(line)) line = line.replace(/^[^：:]+[：:]/, ''); d.scenes.push(line); continue; }
+      if (/^(钩子|线索|引子)[：:]/.test(line)) { sec = 'hooks'; line = line.replace(/^[^：:]+[：:]/, ''); if (line) d.hooks.push(line); continue; }
+      if (/^(报酬|奖励|结局)[：:]/.test(line)) { sec = 'reward'; d.reward = line.replace(/^[^：:]+[：:]/, '').trim(); continue; }
+      if (/^(梗概|简介|引言)[：:]/.test(line)) { sec = 'pitch'; pitch.push(line.replace(/^[^：:]+[：:]/, '').trim()); continue; }
+      if (sec === 'scenes' && /^[-·•*]/.test(line)) { d.scenes.push(line.replace(/^[-·•*]\s*/, '')); continue; }
+      if (sec === 'hooks' && /^[-·•*]/.test(line)) { d.hooks.push(line.replace(/^[-·•*]\s*/, '')); continue; }
+      if (sec === 'scenes') { d.scenes.push(line); continue; }
+      if (sec === 'hooks') { d.hooks.push(line); continue; }
+      if (sec === 'reward') { d.reward += ' ' + line; continue; }
+      pitch.push(line);
+    }
+    if (!d.title) d.title = brief(pitch[0] || '未命名剧本', 14);
+    d.pitch = pitch.join('\n').trim().slice(0, 600);
+    d.scenes = uniqText(d.scenes).slice(0, 6); d.hooks = uniqText(d.hooks).slice(0, 6);
+    var ml = String(text).match(/(\d+\s*[–\-~至]\s*\d+\s*级)/); if (ml) d.level = ml[1];
+    var mp = String(text).match(/(\d+\s*[–\-~至]\s*\d+\s*人)/); if (mp) d.players = mp[1];
+    return d;
+  }
+  function parseCharDraft(text) {
+    var lines = splitLines(text);
+    var c = { name: '', role: '无籍旅人', desc: '', gear: '', quote: '', body: 8, sanity: 8, fame: 2 };
+    if (!lines.length) { c.name = '无名旅人'; return c; }
+    var used = {};
+    lines.forEach(function (line, i) {
+      var m;
+      if ((m = line.match(/^(?:姓名|名字|名称)[：:]\s*(.+)$/))) { c.name = m[1].trim(); used[i] = true; return; }
+      if ((m = line.match(/^(?:身份|职业|角色|定位)[：:]\s*(.+)$/))) { c.role = m[1].trim(); used[i] = true; return; }
+      if ((m = line.match(/^(?:简介|描述|背景|一句话)[：:]\s*(.+)$/))) { c.desc = m[1].trim(); used[i] = true; return; }
+      if ((m = line.match(/^(?:装备|携带|物品|武器)[：:]\s*(.+)$/))) { c.gear = m[1].trim(); used[i] = true; return; }
+      if ((m = line.match(/^(?:口头禅|名言|台词)[：:]\s*(.+)$/))) { c.quote = m[1].trim(); used[i] = true; return; }
+      if ((m = line.match(/体质[：:]?\s*(\d+)/))) { c.body = clampInt(m[1], 1, 10, 8); used[i] = true; }
+      if ((m = line.match(/理智[：:]?\s*(\d+)/))) { c.sanity = clampInt(m[1], 1, 10, 8); used[i] = true; }
+      if ((m = line.match(/声望[：:]?\s*(\d+)/))) { c.fame = clampInt(m[1], 1, 10, 2); used[i] = true; }
+    });
+    var rest = lines.filter(function (l, i) { return !used[i] && l; });
+    if (!c.name) {
+      var first = rest.shift() || '';
+      if (first.length <= 16) c.name = first;
+      else { c.desc = c.desc || first; c.name = '无名旅人'; }
+    }
+    if (!c.desc && rest.length) c.desc = rest.slice(0, 2).join(' ');
+    var qm = String(text).match(/[「『“"]([^」』”"]{2,60})[」』”"]/); if (qm && !c.quote) c.quote = qm[1];
+    if (!c.name) c.name = '无名旅人';
+    return c;
+  }
+  function draftFromAI(kind, data, fallbackText) {
+    if (!data) return null;
+    if (kind === 'world' || kind === 'dlc') {
+      var d = parseWorldDraft(fallbackText || '', '');
+      var locs = [];
+      if (Array.isArray(data.locations)) {
+        data.locations.forEach(function (x) {
+          if (typeof x === 'string') { var l = parseLocLine(x); if (l) locs.push(l); }
+          else if (x && typeof x === 'object') locs.push({ name: String(x.name || '地点').slice(0, 30), desc: String(x.desc || x.description || '').slice(0, 200), hook: String(x.hook || '').slice(0, 200) });
+        });
+      }
+      return { kind: kind, name: String(data.name || d.name || '未命名世界').slice(0, 40), background: String(data.background || d.background || '').slice(0, 4000), rules: typeof data.rules === 'string' ? data.rules.slice(0, 2000) : Array.isArray(data.rules) ? data.rules.join('\n') : (d.rules || ''), locations: locs.length ? locs : d.locations, legends: Array.isArray(data.legends) ? data.legends.map(String) : d.legends, mapText: String(data.mapText || data.map || d.mapText || '') };
+    }
+    if (kind === 'script') {
+      var sd = parseScriptDraft(fallbackText || '', '');
+      return { title: String(data.title || sd.title || '未命名剧本').slice(0, 40), level: String(data.level || sd.level).slice(0, 24), players: String(data.players || sd.players).slice(0, 24), length: String(data.length || sd.length).slice(0, 24), pitch: String(data.pitch || sd.pitch || '').slice(0, 600), scenes: Array.isArray(data.scenes) ? uniqText(data.scenes.map(String)).slice(0, 6) : sd.scenes, hooks: Array.isArray(data.hooks) ? uniqText(data.hooks.map(String)).slice(0, 6) : sd.hooks, reward: String(data.reward || sd.reward || '').slice(0, 160), permissions: { custom_opening: true, custom_characters: true, dlc_scripts: true, pov_switch: true } };
+    }
+    var cd = parseCharDraft(fallbackText || '');
+    var col = COLORS[hashStr(String(data.name || cd.name)) % COLORS.length];
+    return { name: String(data.name || cd.name || '无名旅人').slice(0, 20), role: String(data.role || cd.role).slice(0, 24), desc: String(data.desc || cd.desc || '').slice(0, 200), gear: String(data.gear || cd.gear || '').slice(0, 160), quote: String(data.quote || cd.quote || '').slice(0, 120), body: clampInt(data.body, 1, 10, cd.body), sanity: clampInt(data.sanity, 1, 10, cd.sanity), fame: clampInt(data.fame, 1, 10, cd.fame), color: safeColor(data.color || cd.color || col.value) };
+  }
+  function splitDraft(kind, text, fallbackName, done) {
+    DRAFT = null;
+    if (onlineReady()) {
+      BUSY = true; toast('AI 正在拆分，请稍候…');
+      aiSplit(kind, text, function (data) {
+        BUSY = false;
+        var d = data ? draftFromAI(kind, data, text) : null;
+        var usedAI = !!d;
+        if (!d) { d = kind === 'script' ? parseScriptDraft(text) : kind === 'char' ? parseCharDraft(text) : parseWorldDraft(text, fallbackName); d.kind = kind; }
+        DRAFT = d; S.ui._aiDraft = usedAI; save(); done(usedAI);
+      });
+      return;
+    }
+    var d2 = kind === 'script' ? parseScriptDraft(text) : kind === 'char' ? parseCharDraft(text) : parseWorldDraft(text, fallbackName);
+    d2.kind = kind; DRAFT = d2; S.ui._aiDraft = false; save(); done(false);
+  }
+  function auditWorld(w) {
+    var issues = [];
+    if (!w.name || w.name.length < 2) issues.push({ level: 'high', title: '缺少书名', detail: '世界书至少要有一个名字。' });
+    if (!w.background || w.background.length < 20) issues.push({ level: 'medium', title: '背景太短', detail: '补几句时代、地貌、谁在掌权，让引擎知道这是个什么地方。' });
+    if (!w.rules) issues.push({ level: 'low', title: '没写规则', detail: '可以空着用核心 D20；写上魔法浓度与禁忌，场景里的判定会更有依据。' });
+    var locNames = {}; var dup = [];
+    locsOf(w).forEach(function (l) { if (locNames[l.name]) dup.push(l.name); locNames[l.name] = true; });
+    if (dup.length) issues.push({ level: 'medium', title: '地点重名', detail: '重复的地点：' + dup.join('、') + '。' });
+    if (locsOf(w).length === 1 && locsOf(w)[0].id === 'start') issues.push({ level: 'low', title: '还没有地点', detail: '地点可以留空，第一回合会由叙事 AI 替你定下第一处地名。' });
+    return issues;
+  }
+  function buildWorldFromDraft(d, kind, parentId) {
+    var w = normWorld({
+      id: kind === 'dlc' ? uid('dlc') : uid('wo'),
+      kind: kind === 'dlc' ? 'dlc' : 'main', dlc_parent: kind === 'dlc' ? parentId : '',
+      name: d.name || '未命名世界', background: d.background || '', rules: d.rules || '',
+      locations: (d.locations || []).map(function (l) { return { id: uid('loc'), name: l.name, desc: l.desc, hook: l.hook }; }),
+      legends: d.legends || [], history: d.history || [], factions: d.factions || [], rumors: d.rumors || [],
+      tags: [], difficulty: '中', author: S.profile.name || '旅人', createdAt: now(), updatedAt: now(),
+      review: { engine: 'local', flagged: false, issues: [] }
+    }, '');
+    if (!w.locations.length) w.locations = [placeholderLoc()];
+    w.map = buildVectorMap(w, [locsOf(w)[0].id]);
+    return w;
+  }
+  function publishWorldDraft(d, kind, parentId) {
+    if (kind === 'dlc' && (!parentId || !S.worlds[parentId])) { toast('先选一本主世界书，DLC 必须挂在主书下面。'); return null; }
+    var w = buildWorldFromDraft(d, kind, parentId);
+    var issues = auditWorld(w);
+    var high = issues.filter(function (i) { return i.level === 'high'; });
+    if (high.length) { toast(high[0].title + '：' + high[0].detail); return null; }
+    w.review = { engine: S.ui._aiDraft ? 'ai' : 'local', flagged: issues.some(function (i) { return i.level === 'high' || i.level === 'medium'; }), issues: issues };
+    S.worlds[w.id] = w; pairs(w.id); save();
+    DRAFT = null; S.ui._aiDraft = false;
+    toast('已发布《' + w.name + '》' + (kind === 'dlc' ? '（DLC 世界书）' : ''));
+    return w;
+  }
+  function saveScriptDraft(d, worldId, aiCheck) {
+    if (!worldId || !S.worlds[worldId]) { toast('先选一本父世界书。'); return null; }
+    var s = normScript({
+      id: uid('scr'), worldId: worldId, title: d.title || '未命名剧本', level: d.level, players: d.players, length: d.length,
+      pitch: d.pitch, scenes: d.scenes, hooks: d.hooks, reward: d.reward, permissions: d.permissions,
+      dlcWorlds: d.dlcWorlds || [], aiCheck: !!aiCheck, author: S.profile.name || '旅人', createdAt: now()
+    }, S, 0);
+    S.scripts.push(s); save(); DRAFT = null; toast('已保存剧本《' + s.title + '》'); return s;
+  }
+  function saveCharDraft(d) {
+    var c = normChar(d, S.chars.length); S.chars.push(c); S.currentCharId = c.id; save(); DRAFT = null; toast('已保存角色「' + c.name + '」'); return c;
+  }
+  function defaultScriptPermissions() { return { custom_opening: true, custom_characters: true, dlc_scripts: true, pov_switch: true }; }
+
+  /* ---------- 通用渲染辅助 ---------- */
+  function worldCard(w) {
+    var isDlc = w.kind === 'dlc';
+    var dlcs = isDlc ? [] : dlcsOf(w.id);
+    var scripts = scriptsFor(w.id);
+    var convs = convsOfWorld(w.id);
+    var parent = isDlc && S.worlds[w.dlc_parent] ? S.worlds[w.dlc_parent] : null;
+    var chips = '';
+    if (isDlc) chips += '<span class="chip coral">DLC · ' + esc(parent ? parent.name : '世界书补丁') + '</span>';
+    chips += '<span class="chip">' + locsOf(w).length + ' 地点</span>';
+    if (scripts.length) chips += '<span class="chip">' + scripts.length + ' 剧本</span>';
+    if (dlcs.length) chips += '<span class="chip">' + dlcs.length + ' DLC</span>';
+    if (convs.length) chips += '<span class="chip">' + convs.length + ' 对话</span>';
+    chips += '<span class="chip">难度 ' + esc(w.difficulty || '中') + '</span>';
+    return '<article class="panel world-card">' +
+      '<div class="cover" style="background-image:url(' + esc(coverFor(w)) + ')"></div>' +
+      '<div class="brief">' +
+        '<div class="eyebrow">' + (isDlc ? 'WORLD DLC / 世界书补丁' : 'WORLD FILE / 世界书') + ' · ' + esc(w.author || '旅人') + '</div>' +
+        '<h3>' + esc(w.name) + '</h3>' +
+        '<p>' + esc(brief(w.subtitle || w.background, 110)) + '</p>' +
+        '<div class="chips">' + chips + '</div>' +
+        '<div class="btn-row"><a class="btn primary" href="#/world/' + enc(w.id) + '">翻开这本书 →</a>' +
+        (isDlc ? '' : '<a class="btn" href="#/dialogue/' + enc(w.id) + '">开启对话</a>') + '</div>' +
+      '</div></article>';
+  }
+
+  function emptyShelfHtml() {
+    return '<div class="panel empty"><div class="eyebrow">THE FIRST SHELF / 第一本书</div>' +
+      '<h3>书架上还没有书，正好由你来写第一本。</h3>' +
+      '<p>引擎已经装好：主世界书、DLC 世界书、剧本、D20 判定、角色卡与事件记忆都在。写一个地方，带一个人走进去；关掉程序再回来，他们仍然记得。</p>' +
+      '<div class="btn-row"><a class="btn primary big" href="#/create">写第一本世界书 →</a><a class="btn" href="#/tutorial">打开新手教程</a></div></div>';
+  }
+
+  function pageHome() {
+    var mains = mainWorlds(); var st = stats();
+    var hero = '<section class="panel hero">' +
+      '<div class="hero-copy">' +
+        '<div class="kicker-row"><span class="eyebrow">A LIBRARY OF IMAGINED WORLDS</span></div>' +
+        '<h1 class="display">挑一本书，<span class="coral">再走进去。</span><span class="underline"></span></h1>' +
+        '<p class="lead">这不是一间聊天室，而是一座有年表、有势力、有规矩的藏书楼。每一本书都是一个能走进去的世界：主世界书、DLC 补丁、剧本与角色，最后写进每一场互不干扰的对话存档。</p>' +
+        '<div class="btn-row">' + (mains.length ? '<a class="btn primary big" href="#/dialogue">继续一场对话 →</a><a class="btn big" href="#/worlds">逛逛书架</a>' : '<a class="btn primary big" href="#/create">写第一本世界书 →</a><a class="btn big" href="#/tutorial">打开新手教程</a>') + '</div>' +
+      '</div>' +
+      '<div class="hero-art" style="background-image:url(art/hero.jpg)">' +
+        '<div class="hero-cap">EVERY WORLD IS A BOOK; EVERY CHOICE, A PAGE.</div>' +
+        '<div class="stat-box">' +
+          '<div class="stat-row"><span class="k">WORLDS / 世界</span><span class="v">' + pad(st.worlds) + '</span></div>' +
+          '<div class="stat-row"><span class="k">DLC / 世界书补丁</span><span class="v">' + pad(st.dlc) + '</span></div>' +
+          '<div class="stat-row"><span class="k">DIALOGUES / 对话</span><span class="v">' + pad(st.convs) + '</span></div>' +
+          '<div class="stat-row"><span class="k">PLUGINS / 插件</span><span class="v">' + pad(PLUGINS.length) + '</span></div>' +
+          '<div class="stat-row"><span class="k">ENGINE / 引擎</span><span class="v">V' + APP_VERSION + '</span></div>' +
+          '<div class="stat-note">先挑世界，再挑身份。每一本书都从第一页开始，你写下的每一句，都会留在书脊里。</div>' +
+        '</div>' +
+      '</div></section>';
+    var steps = '<div class="steps-strip"><span class="lbl">怎么开始</span><span><b>01</b>写一本主世界书</span><span><b>02</b>做一张角色卡</span><span><b>03</b>开一场对话，走进去</span></div>';
+    var html = hero + steps;
+    if (mains.length) {
+      html += '<div class="section-head"><div class="left"><span class="section-title">01 — WORLD SELECT / 书架</span><span>' + st.worlds + ' 本已开放</span></div><a class="btn small" href="#/worlds">查看全部 →</a></div>';
+      html += '<div class="world-list">' + mains.slice(0, 3).map(worldCard).join('') + '</div>';
+      var convs = convList().slice(0, 4);
+      if (convs.length) {
+        html += '<div class="section-head"><div class="left"><span class="section-title">RECENT DIALOGUES / 最近对话</span></div><a class="btn small" href="#/dialogue">全部对话 →</a></div>';
+        html += '<div class="panel panel-pad">' + convs.map(function (c) {
+          var w = S.worlds[c.worldId];
+          return '<div class="review-details" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px dashed rgba(176,138,79,.25)"><div><b>' + esc(c.title) + '</b><div class="hint">' + esc(w ? w.name : '世界') + ' · 第 ' + c.tick + ' 回合 · ' + esc(timeLabel(c)) + '</div></div><a class="btn small" href="#/scene/' + enc(c.id) + '">继续 →</a></div>';
+        }).join('') + '</div>';
+      }
+    } else {
+      html += '<div class="section-head"><div class="left"><span class="section-title">THE FIRST SHELF / 第一本书</span></div></div>' + emptyShelfHtml();
+    }
+    html += '<div class="features">' +
+      '<article class="panel feature"><img src="art/world.jpg" alt=""><div class="body"><h4>主世界书 + DLC</h4><p>主书写舞台，DLC 是增量补丁：只追加新地点、新规则、新传说，主书优先。</p></div></article>' +
+      '<article class="panel feature"><img src="art/scene.jpg" alt=""><div class="body"><h4>剧本与对话</h4><p>剧本给开局、三幕与钩子；每场对话独立存档，同一本书可以开任意多场。</p></div></article>' +
+      '<article class="panel feature"><img src="art/map.jpg" alt=""><div class="body"><h4>多层地图与时间</h4><p>地形、气候、政区、路线四层向量图；每回合 +10 分钟，旅行 +15 分钟，30 天换季。</p></div></article>' +
+      '</div>';
+    return html;
+  }
+
+  function pageWorlds() {
+    var mains = mainWorlds(); var dlcs = dlcList();
+    var html = '<div class="section-head"><div class="left"><span class="section-title">WORLD SHELF / 书架</span><h2>挑一本书，走进去</h2></div><a class="btn primary" href="#/create">＋ 写一本世界书</a></div>';
+    html += '<div class="hint" style="margin-bottom:12px">主世界书是舞台；DLC 世界书挂在主书下面，以增量补丁的方式补地点、规则与传说。规则不是独立的页面，它写在每本世界书的「规矩」里。</div>';
+    if (!mains.length) html += emptyShelfHtml();
+    else html += '<div class="world-list">' + mains.map(worldCard).join('') + '</div>';
+    if (dlcs.length) {
+      html += '<div class="section-head"><div class="left"><span class="section-title">DLC / 世界书补丁</span><span>' + dlcs.length + ' 本</span></div></div>';
+      html += '<div class="world-list">' + dlcs.map(worldCard).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function scriptPermText(s) {
+    var p = s.permissions || {};
+    var arr = [];
+    arr.push(p.custom_opening === false ? '固定开局' : '可自定义开局');
+    arr.push(p.custom_characters === false ? '固定人物' : '可自建人物');
+    arr.push(p.dlc_scripts === false ? '不可加 DLC 剧本' : '可加 DLC 剧本');
+    arr.push(p.pov_switch === false ? '锁定视角' : '可切视角');
+    return arr.join(' · ');
+  }
+  function scriptCard(s) {
+    return '<div class="scr-card panel" style="padding:13px 15px;margin-bottom:10px">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>' + esc(s.title) + '</b><div class="hint">' + esc(s.level) + ' · ' + esc(s.players) + ' · ' + esc(s.length) + '</div></div><button type="button" class="link-btn" data-act="del-script" data-id="' + enc(s.id) + '">删除</button></div>' +
+      (s.pitch ? '<p style="font-size:12.5px;line-height:1.8;margin:6px 0 0">' + esc(brief(s.pitch, 120)) + '</p>' : '') +
+      '<div class="hint" style="margin-top:6px">' + esc(scriptPermText(s)) + (s.aiCheck ? ' · AI 校验' : '') + '</div></div>';
+  }
+
+  function pageWorld(id) {
+    var w = S.worlds[id];
+    if (!w) return '<div class="panel empty"><h3>没有找到这本世界书</h3><p>它可能已经被删除了。</p><a class="btn primary" href="#/worlds">回到书架 →</a></div>';
+    ensureWorldMap(w);
+    var tabs = [];
+    tabs.push(['背景', '背景']);
+    if (w.legends.length) tabs.push(['传说', '传说']);
+    if (w.history.length) tabs.push(['历史', '历史']);
+    if (w.factions.length) tabs.push(['势力', '势力']);
+    tabs.push(['地点', '地点']);
+    tabs.push(['地图', '地图']);
+    if (w.rules) tabs.push(['规矩', '规矩']);
+    if (w.rumors.length) tabs.push(['传闻', '传闻']);
+    var cur = tabs.some(function (t) { return t[0] === S.ui.worldTab; }) ? S.ui.worldTab : '背景';
+    var body = '';
+    if (cur === '背景') body = '<div class="book-text">' + (w.background ? w.background.split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') : '<p class="hint">这本书还没有写背景。</p>') + '</div>';
+    else if (cur === '传说') body = '<ul class="legend-list">' + w.legends.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    else if (cur === '历史') body = '<ul class="rule-list">' + w.history.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    else if (cur === '势力') body = '<ul class="rule-list">' + w.factions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    else if (cur === '传闻') body = '<ul class="legend-list">' + w.rumors.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    else if (cur === '地点') {
+      body = '<div class="loc-list">' + locsOf(w).map(function (l) {
+        return '<div class="loc-card"><h4>' + esc(l.name) + '</h4><p class="desc">' + esc(l.desc || '（还没有描述）') + '</p>' + (l.hook ? '<p class="hook">钩子：' + esc(l.hook) + '</p>' : '') + '</div>';
+      }).join('') + '</div>';
+    } else if (cur === '地图') {
+      body = mapBlock(w, null) + '<div class="hint" style="margin-top:10px">这是这本书当前的地图。在对话里，地图会按探索与提及逐步点亮节点；旅行沿路线推进，一程走不完就会停在中途的过渡地形。</div>';
+    } else if (cur === '规矩') {
+      body = '<ul class="rule-list">' + String(w.rules || '').split(/\n+/).filter(Boolean).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><div class="hint" style="margin-top:10px">规则书决定怎么判定成败；世界的规矩写在这本书里，与世界书一起保存。</div>';
+    }
+    var parent = w.kind === 'dlc' && S.worlds[w.dlc_parent] ? S.worlds[w.dlc_parent] : null;
+    var scripts = scriptsFor(w.id);
+    var dlcs = w.kind === 'dlc' ? [] : dlcsOf(w.id);
+    var convs = convsOfWorld(w.id);
+    var html = '<div class="banner" style="background-image:url(' + esc(coverFor(w)) + ')">' +
+      '<div class="banner-actions"><a class="btn small" href="#/worlds">← 世界书广场</a></div>' +
+      '<div class="eyebrow">' + (w.kind === 'dlc' ? 'DLC WORLD FILE / 世界书补丁' : 'WORLD FILE / 世界书') + ' · ' + esc(w.era || '未记年') + '</div>' +
+      '<h2>' + esc(w.name) + '</h2>' +
+      '<div class="sub">' + esc(w.subtitle || brief(w.background, 100)) + '</div>' +
+      '<div class="chips"><span class="chip dark">' + locsOf(w).length + ' 个地点</span>' + (w.legends.length ? '<span class="chip dark">' + w.legends.length + ' 条传说</span>' : '') + '<span class="chip dark">难度 ' + esc(w.difficulty || '中') + '</span>' + (w.kind === 'dlc' && parent ? '<span class="chip dark">DLC · ' + esc(parent.name) + '</span>' : '') + (w.review && w.review.flagged ? '<span class="chip dark">本地检查 · 有疑点</span>' : '') + '</div></div>';
+    html += '<div class="world-layout"><div><div class="panel"><div class="tabs">' + tabs.map(function (t) { return '<button type="button" class="tab' + (cur === t[0] ? ' active' : '') + '" data-act="world-tab" data-tab="' + enc(t[0]) + '">' + esc(t[1]) + '</button>'; }).join('') + '</div><div class="tab-panel">' + body + '</div></div>' +
+      (w.kind === 'dlc' && parent ? '<div class="hint" style="margin-top:8px"><a href="#/world/' + enc(parent.id) + '">← 回到主书《' + esc(parent.name) + '》</a></div>' : '') +
+      '<div class="danger-zone"><span class="hint">删除后，这本书的地图、地点、剧本与进行中的对话都会消失。</span><button type="button" class="btn danger small" data-act="del-world" data-id="' + enc(w.id) + '">删除这本书</button></div></div>';
+    html += '<aside class="side-stack">';
+    html += '<div class="panel panel-pad"><div class="section-title">DIALOGUE / 开启一场对话</div><p class="hint" style="margin:6px 0 10px">对话会先选这本书的 DLC、剧本、出场人物与叙述视角，再进入场景。每场对话有独立的事件、记忆与地图解锁。</p><a class="btn primary" style="width:100%" href="#/dialogue/' + enc(w.id) + '">开启一场对话 →</a>' + (convs.length ? '<div class="hint" style="margin-top:8px">这本书已经有 ' + convs.length + ' 场对话；到「对话」页可以继续或删除。</div>' : '') + '</div>';
+    html += '<div class="panel panel-pad"><div class="section-title">SCRIPTS / 剧本</div>' + (scripts.length ? '<div style="margin-top:8px">' + scripts.map(scriptCard).join('') + '</div>' : '<p class="hint" style="margin:6px 0 10px">这本书还没有剧本。没有剧本也能开对话，只是叙事会更自由。</p>') +
+      '<button type="button" class="btn small" data-act="toggle-script-form" style="width:100%">＋ 写一个剧本</button>' +
+      '<div id="script-studio" class="hidden" style="margin-top:12px">' + scriptForm(w) + '</div></div>';
+    if (w.kind !== 'dlc') {
+      html += '<div class="panel panel-pad"><div class="section-title">DLC / 世界书补丁</div>' +
+        (dlcs.length ? '<div style="margin-top:8px">' + dlcs.map(function (d) { return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed rgba(176,138,79,.25)"><span><b>DLC · ' + esc(d.name) + '</b><div class="hint">' + locsOf(d).length + ' 地点 · ' + d.legends.length + ' 传说</div></span><a class="btn small" href="#/world/' + enc(d.id) + '">翻开</a></div>'; }).join('') + '</div>' : '<p class="hint" style="margin:6px 0 10px">DLC 是增量补丁：只追加新地点、新人物、新规则，不重写主书；主书优先。</p>') +
+        '<a class="btn small" style="width:100%;margin-top:8px" href="#/create/dlc/' + enc(w.id) + '">＋ 写一本 DLC 世界书</a></div>';
+    }
+    html += '<div class="panel panel-pad"><div class="section-title">RULESET / 规则</div><p class="hint" style="margin:6px 0 8px">当前规则书 · 核心 D20：三属性、一条难度线，掷骰决定成败。</p><div class="hint" style="line-height:1.8">规则只决定怎么判定成败；世界自己的魔法浓度与法则写在上面「规矩」里。</div><a class="btn small" style="width:100%;margin-top:10px" href="#/chars">去看角色库 →</a></div>';
+    html += '</aside></div>';
+    return html;
+  }
+
+  function scriptForm(w) {
+    return '<form id="script-form">' +
+      '<div class="field"><label class="label">剧本名 <span class="req">必填</span></label><input class="input" name="title" placeholder="例如：雾港的第七盏灯"></div>' +
+      '<div class="form-grid-2"><div class="field"><label class="label">等级</label><input class="input" name="level" value="1–3 级"></div><div class="field"><label class="label">人数</label><input class="input" name="players" value="1–4 人"></div></div>' +
+      '<div class="field"><label class="label">长度</label><input class="input" name="length" value="3 次聚会"></div>' +
+      '<div class="field"><label class="label">梗概</label><textarea class="textarea short" name="pitch" placeholder="这一场故事从哪里开始，谁想要什么。"></textarea></div>' +
+      '<div class="field"><label class="label">三幕 / 场景（每行一幕）</label><textarea class="textarea" name="scenes" placeholder="旧码头：守夜人拦路，先弄清他在守灯，还是在守别的东西&#10;灯塔广场：雾里有人先开了枪&#10;王座厅：点亮一盏灯，代价是一个许诺"></textarea></div>' +
+      '<div class="field"><label class="label">钩子（每行一条）</label><textarea class="textarea short" name="hooks"></textarea></div>' +
+      '<div class="field"><label class="label">报酬</label><input class="input" name="reward" placeholder="一盏不灭的灯芯，以及一个名字。"></div>' +
+      '<div class="field"><label class="label">剧本权限</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_custom_opening" checked> 开放自定义开局</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_custom_characters" checked> 允许自建人物</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_dlc_scripts" checked> 允许额外 DLC 剧本</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_pov_switch" checked> 允许切换叙述视角</label></div>' +
+      (w.kind === 'main' && dlcsOf(w.id).length ? '<div class="field"><label class="label">兼容的 DLC 书（可选）</label>' + dlcsOf(w.id).map(function (d) { return '<label class="choice"><input type="checkbox" name="dlc_worlds" value="' + esc(d.id) + '"> ' + esc(d.name) + '</label>'; }).join('') + '</div>' : '') +
+      '<label class="choice"><input type="checkbox" name="ai_check"> 发布前用 AI 检查与世界的兼容性（可选）</label>' +
+      '<div class="btn-row" style="margin-top:12px"><button type="submit" class="btn primary">保存剧本</button><button type="button" class="btn" data-act="toggle-script-form">收起</button></div>' +
+      '</form>';
+  }
+
+  /* ---------- 对话页：存档列表 + 7 步创建 ---------- */
+  function ensureWizard(wid) {
+    var wz = (S.ui && S.ui.dlgWizard) ? S.ui.dlgWizard : {};
+    if (wid && wz.worldId !== wid) wz = { worldId: wid };
+    var mains = mainWorlds();
+    if (!wz.worldId || !S.worlds[wz.worldId] || S.worlds[wz.worldId].kind === 'dlc') wz.worldId = mains.length ? mains[0].id : '';
+    if (!Array.isArray(wz.dlcIds)) wz.dlcIds = [];
+    wz.dlcIds = wz.dlcIds.filter(function (id) { return S.worlds[id] && S.worlds[id].kind === 'dlc' && S.worlds[id].dlc_parent === wz.worldId; });
+    wz.scriptId = String(wz.scriptId || '');
+    if (wz.scriptId && (!scriptById(wz.scriptId) || scriptById(wz.scriptId).worldId !== wz.worldId)) wz.scriptId = '';
+    if (!Array.isArray(wz.dlcScriptIds)) wz.dlcScriptIds = [];
+    wz.dlcScriptIds = wz.dlcScriptIds.filter(function (id) { var s = scriptById(id); return s && wz.dlcIds.indexOf(s.worldId) >= 0; });
+    wz.characterId = String(wz.characterId || '');
+    if (wz.characterId && !charById(wz.characterId)) wz.characterId = '';
+    wz.pov = String(wz.pov || 'ttrpg');
+    wz.title = String(wz.title || '');
+    S.ui.dlgWizard = wz;
+    return wz;
+  }
+
+  function pageDialogue(wid) {
+    var wz = ensureWizard(wid);
+    var convs = convList();
+    var html = '<div class="section-head"><div class="left"><span class="section-title">DIALOGUES / 对话</span></div><span class="hint">一场对话 = 主世界书 + 可选 DLC 世界书 + 可选剧本 + DLC 剧本 + 出场人物 + 叙述视角</span></div>';
+    html += '<p class="hint" style="margin:0 0 14px">每场对话自动存档（如「雾港纪事 001」）；同一本世界书可以开任意多场互不干扰的对话，各自拥有独立的事件、记忆、时间与地图解锁。</p>';
+    if (convs.length) {
+      html += '<div class="section-head" style="margin-top:8px"><div class="left"><span class="section-title">SAVED DIALOGUES / 继续一场对话</span></div></div>';
+      html += convs.map(function (c) {
+        var w = S.worlds[c.worldId];
+        var cs = convScripts(c);
+        var chips = '';
+        if (w) chips += '<span class="chip">' + esc(w.name) + '</span>';
+        (c.dlcIds || []).forEach(function (id) { if (S.worlds[id]) chips += '<span class="chip">DLC: ' + esc(S.worlds[id].name) + '</span>'; });
+        if (cs.main) chips += '<span class="chip">剧本: ' + esc(cs.main.title) + '</span>';
+        cs.extra.forEach(function (s) { chips += '<span class="chip">DLC 剧本: ' + esc(s.title) + '</span>'; });
+        var ch = charForConv(c);
+        chips += '<span class="chip">人物: ' + esc(ch.name) + '</span>';
+        chips += '<span class="chip">视角: ' + esc(povName(c.pov)) + '</span>';
+        if (pluginOnConv(c, 'time')) chips += '<span class="chip">' + esc(timeLabel(c)) + '</span>';
+        return '<article class="panel dlg-card" style="padding:16px 18px;margin-bottom:12px"><div class="eyebrow">DIALOGUE / ' + new Date(c.createdAt || now()).toLocaleDateString() + '</div>' +
+          '<h3 style="margin:4px 0 3px">' + esc(c.title) + '</h3>' +
+          '<div class="hint">' + esc(w ? w.name : '世界') + ' · 第 ' + c.tick + ' 回合待续</div>' +
+          '<div class="chips" style="margin:9px 0 12px">' + chips + '</div>' +
+          '<div class="btn-row"><a class="btn primary" href="#/scene/' + enc(c.id) + '">继续这场对话 →</a><button type="button" class="btn" data-act="del-conv" data-id="' + enc(c.id) + '">删除</button></div></article>';
+      }).join('');
+    } else {
+      html += '<div class="panel empty" style="margin-bottom:16px"><div class="eyebrow">DIALOGUE / 还没有对话</div><h3>先开一场对话。</h3><p>挑一本主世界书，可以再夹 DLC 世界书、剧本、DLC 剧本与出场人物；选好叙述视角，夜航就替你建一场有独立存档的对话。没有剧本也能直接开。</p></div>';
+    }
+    var mains = mainWorlds();
+    html += '<div class="section-head"><div class="left"><span class="section-title">NEW DIALOGUE / 开一场新对话</span></div></div>';
+    if (!mains.length) {
+      html += '<div class="panel panel-pad"><p class="hint" style="margin:0 0 10px">书架还是空的。先写一本主世界书，才能开对话。</p><a class="btn primary" href="#/create">去写世界书 →</a></div>';
+      return html;
+    }
+    var main = S.worlds[wz.worldId] || mains[0];
+    var dlcs = dlcsOf(main.id);
+    var scripts = scriptsFor(main.id);
+    var mainScript = scriptById(wz.scriptId) || null;
+    var dlcScriptsAll = [];
+    wz.dlcIds.forEach(function (did) { scriptsFor(did).forEach(function (s) { dlcScriptsAll.push(s); }); });
+    var customChars = !mainScript || (mainScript.permissions && mainScript.permissions.custom_characters !== false);
+    var povSwitch = !mainScript || (mainScript.permissions && mainScript.permissions.pov_switch !== false);
+    var dlcScriptsOk = !mainScript || (mainScript.permissions && mainScript.permissions.dlc_scripts !== false);
+    var defaultPov = (mainScript && mainScript.pov) || main.pov || 'ttrpg';
+    if (!povSwitch) wz.pov = defaultPov;
+    if (!wz.pov) wz.pov = defaultPov;
+
+    html += '<form class="panel panel-pad dlg-wizard" id="dlg-form" style="padding:20px 22px">';
+    html += '<div class="dlg-step"><div class="eyebrow">01 · 主世界书</div><select class="select" id="dlg-world">' + mains.map(function (w) { return '<option value="' + esc(w.id) + '"' + (w.id === main.id ? ' selected' : '') + '>' + esc(w.name) + '</option>'; }).join('') + '</select></div>';
+    html += '<div class="dlg-step"><div class="eyebrow">02 · DLC 世界书（可选）</div>';
+    if (dlcs.length) html += '<div class="choice-row" style="margin-top:8px">' + dlcs.map(function (d) { return '<label class="choice"><input type="checkbox" data-dlg-dlc="' + esc(d.id) + '"' + (wz.dlcIds.indexOf(d.id) >= 0 ? ' checked' : '') + '> ' + esc(d.name) + '</label>'; }).join('') + '</div>';
+    else html += '<div class="hint">这本书还没有 DLC。可以在世界书详情右栏「写一本 DLC 世界书」新增一份增量补丁。</div>';
+    html += '</div>';
+    html += '<div class="dlg-step"><div class="eyebrow">03 · 剧本（可选）</div>' + (scripts.length ? '<select class="select" id="dlg-script"><option value="">自由开局（无剧本）</option>' + scripts.map(function (s) { return '<option value="' + esc(s.id) + '"' + (wz.scriptId === s.id ? ' selected' : '') + '>' + esc(s.title) + ' · ' + esc(s.level) + '</option>'; }).join('') + '</select>' : '<div class="hint">这本书下还没有剧本。可以自由开局，或去世界书详情右栏写一个。</div>') + '</div>';
+    html += '<div class="dlg-step"><div class="eyebrow">04 · DLC 剧本（可选，进对话）</div>';
+    if (dlcScriptsAll.length) {
+      if (dlcScriptsOk) html += '<div class="choice-row" style="margin-top:8px">' + dlcScriptsAll.map(function (s) { return '<label class="choice"><input type="checkbox" data-dlg-dscript="' + esc(s.id) + '"' + (wz.dlcScriptIds.indexOf(s.id) >= 0 ? ' checked' : '') + '> ' + esc(s.title) + '（' + esc((S.worlds[s.worldId] || {}).name || 'DLC') + '）</label>'; }).join('') + '</div>';
+      else html += '<div class="hint">当前主剧本的权限不允许额外 DLC 剧本。</div>';
+    } else html += '<div class="hint">没有可插入的 DLC 剧本；先在所选的 DLC 世界书下写一个。</div>';
+    html += '</div>';
+    html += '<div class="dlg-step"><div class="eyebrow">05 · 出场人物</div><select class="select" id="dlg-char"' + (customChars ? '' : ' disabled') + '><option value="">默认旅人（8 / 8 / 2）</option>' + S.chars.map(function (c) { return '<option value="' + esc(c.id) + '"' + (wz.characterId === c.id ? ' selected' : '') + '>' + esc(c.name) + '（' + c.body + ' / ' + c.sanity + ' / ' + c.fame + '）</option>'; }).join('') + '</select>' + (!customChars ? '<div class="hint">当前剧本的权限不允许自建人物，只能使用默认旅人。</div>' : '<div class="hint">也可以先在「角色」页做一张新卡，再回来选。</div>') + '</div>';
+    html += '<div class="dlg-step"><div class="eyebrow">06 · 叙述视角' + (povSwitch ? '' : '（剧本已锁定）') + '</div><div class="choice-row" style="margin-top:8px">' + POVS.map(function (p) { return '<label class="choice"><input type="radio" name="dlg-pov" value="' + p.id + '"' + (wz.pov === p.id ? ' checked' : '') + (povSwitch ? '' : ' disabled') + '> ' + p.name + '</label>'; }).join('') + '</div>' + (!povSwitch ? '<div class="hint">当前剧本的权限锁定了叙述视角：' + povName(defaultPov) + '。</div>' : '') + '</div>';
+    var autoTitle = main.name + ' ' + (function () { var n = convs.filter(function (c) { return c.worldId === main.id; }).length + 1; return n < 10 ? '00' + n : n < 100 ? '0' + n : String(n); })();
+    html += '<div class="dlg-step"><div class="eyebrow">07 · 对话存档名</div><input class="input" id="dlg-title" value="' + esc(wz.title || '') + '" placeholder="' + esc(autoTitle) + '（留空自动编号）"></div>';
+    html += '<div class="dlg-summary panel" style="padding:12px 14px;margin:12px 0;background:rgba(255,248,236,.8)"><div class="eyebrow">SUMMARY / 即将开始</div><div id="dlg-summary-text" class="hint" style="margin-top:4px"></div></div>';
+    html += '<div class="btn-row"><button type="submit" class="btn primary big" id="dlg-start">开始这场对话 →</button><button type="button" class="btn" data-act="dlg-reset">重置选项</button></div>';
+    html += '</form>';
+    return html;
+  }
+
+  function dialogueSummary() {
+    var wz = ensureWizard();
+    var main = S.worlds[wz.worldId]; if (!main) return '';
+    var script = scriptById(wz.scriptId);
+    var ch = charById(wz.characterId) || defaultChar();
+    var parts = ['主书《' + main.name + '》'];
+    if (wz.dlcIds.length) parts.push('DLC：' + wz.dlcIds.map(function (id) { return S.worlds[id] ? S.worlds[id].name : ''; }).filter(Boolean).join('、'));
+    parts.push(script ? ('剧本《' + script.title + '》') : '无剧本自由开局');
+    if (wz.dlcScriptIds.length) parts.push('DLC 剧本 ' + wz.dlcScriptIds.length + ' 个');
+    parts.push('人物：' + ch.name);
+    parts.push('视角：' + povName(wz.pov));
+    var n = convList().filter(function (c) { return c.worldId === main.id; }).length + 1;
+    parts.push('存档名：' + (wz.title.trim() || (main.name + ' ' + (n < 10 ? '00' + n : n < 100 ? '0' + n : n))));
+    return parts.join(' · ');
+  }
+
+
+  /* ---------- 场景 ---------- */
   function statBars(body, sanity, fame) {
     var rows = [['体质', body], ['理智', sanity], ['声望', fame]].map(function (r) {
       var v = clampInt(r[1], 0, 10, 0);
@@ -742,579 +1507,7 @@
     return '<div class="bars">' + rows + '</div>';
   }
 
-  function textBlocks(text) {
-    var raw = String(text || '').trim();
-    if (!raw) return '<p class="muted">这本书还没有写下背景。</p>';
-    return raw.split(/\n{1,}/).filter(function (x) { return x.trim(); }).map(function (p) {
-      return '<p>' + esc(p.trim()) + '</p>';
-    }).join('');
-  }
-
-  function autoMapSvg(w, currentLocId) {
-    var locs = locsOf(w), n = locs.length, W = 640, H = 380;
-    var pos = locs.map(function (l, i) {
-      var ang = n === 1 ? -Math.PI / 2 : (Math.PI * 2 * i / n - Math.PI / 2);
-      var rx = Math.min(215, 60 + n * 16), ry = Math.min(125, 40 + n * 9);
-      return { x: 320 + Math.cos(ang) * rx, y: 200 + Math.sin(ang) * ry, l: l };
-    });
-    var lines = '';
-    for (var i = 1; i < pos.length; i++) {
-      lines += '<line x1="' + pos[0].x.toFixed(1) + '" y1="' + pos[0].y.toFixed(1) + '" x2="' + pos[i].x.toFixed(1) + '" y2="' + pos[i].y.toFixed(1) + '" stroke="#b08a4f" stroke-width="1" stroke-dasharray="4 5" opacity=".55"/>';
-    }
-    var nodes = pos.map(function (p) {
-      var cur = p.l.id === currentLocId;
-      var r = cur ? 9 : 6;
-      var labelY = p.y < 200 ? p.y - 14 : p.y + 22;
-      return '<g><circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (r + 5) + '" fill="' + (cur ? 'rgba(217,90,62,.14)' : 'transparent') + '"/><circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + r + '" fill="' + (cur ? '#d95a3e' : '#fffdf6') + '" stroke="' + (cur ? '#b9452f' : '#b08a4f') + '" stroke-width="1.6"/><text x="' + p.x.toFixed(1) + '" y="' + labelY.toFixed(1) + '" text-anchor="middle" font-size="12" fill="#4a3d2f" font-family="Noto Serif SC, serif">' + esc(String(p.l.name).slice(0, 9)) + '</text></g>';
-    }).join('');
-    return '<svg class="wmap" viewBox="0 0 640 380" role="img" aria-label="引擎自动生成的地图"><defs><pattern id="mgrid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#b08a4f" stroke-width=".5" opacity=".18"/></pattern></defs><rect x="1" y="1" width="638" height="378" rx="12" fill="#f4ead7" stroke="#b08a4f" stroke-opacity=".45"/><rect x="1" y="1" width="638" height="378" rx="12" fill="url(#mgrid)"/><text x="26" y="34" font-family="Cinzel, serif" font-size="9" letter-spacing="2.5" fill="#b08a4f">ENGINE MAP / 自动地图</text><line x1="26" y1="44" x2="614" y2="44" stroke="#b08a4f" stroke-opacity=".3"/>' + lines + nodes + '<text x="614" y="362" text-anchor="end" font-family="Cormorant Garamond, serif" font-style="italic" font-size="12" fill="#80705a">' + esc(w.name) + '</text></svg>';
-  }
-
-  function mapViewHtml(w, currentLocId, opts) {
-    opts = opts || {};
-    var m = w.map;
-    if (m && m.mode === 'image') return '<div class="map-box"><img class="map-image" src="' + m.data + '" alt="作者手绘地图"></div>';
-    if (m && m.mode === 'text') return '<div class="map-box"><div class="map-text"><div class="map-k">作者的文字地图 · MAP</div><div class="map-tx">' + esc(m.text) + '</div></div></div>';
-    return '<div class="map-box">' + autoMapSvg(w, currentLocId) + '<div class="cap">' + esc(opts.caption || '引擎按地点自动生成的地图；在世界书里附上地图后会换成作者地图。') + '</div></div>';
-  }
-
-  function worldCard(w) {
-    var locs = locsOf(w), sc = S.scenes[w.id], started = !!(sc && sc.started);
-    var chips = ['<span class="chip">' + locs.length + ' 处地点</span>', '<span class="chip">' + (w.legends || []).length + ' 条传说</span>'];
-    if (w.map && w.map.mode) chips.push('<span class="chip">' + (w.map.mode === 'image' ? '作者图绘地图' : '作者文字地图') + '</span>');
-    if (w.flagged) chips.push('<span class="chip coral">本地检查 · 有疑点</span>');
-    if (started) chips.push('<span class="chip">已走 ' + (sc.tick || 0) + ' 回合</span>');
-    var enter = started
-      ? '<a class="btn" href="#/scene/' + enc(w.id) + '">继续冒险</a>'
-      : '<button type="button" class="btn" data-act="enter-loc" data-id="' + esc(w.id) + '" data-loc="' + esc(locs[0].id) + '">直接进场</button>';
-    return '<article class="panel world-card"><div class="cover" style="background-image:url(\'' + esc(coverFor(w)) + '\')" role="img" aria-label="' + esc(w.name) + ' 的封面"></div><div class="world-body"><div class="eyebrow">WORLD FILE / ' + esc(String(w.id).toUpperCase()) + '</div><h3>' + esc(w.name) + '</h3><p class="brief">' + esc(brief(w.background, 110)) + '</p><div class="chips">' + chips.join('') + '</div><div class="btn-row"><a class="btn primary" href="#/world/' + enc(w.id) + '">打开世界书 →</a>' + enter + '</div></div></article>';
-  }
-
-  function emptyShelfHtml() {
-    return '<div class="panel empty"><div class="eyebrow">THE FIRST SHELF / 第一本书</div><h3>书架上还没有书，正好由你来写第一本。</h3><p class="muted" style="margin:0;max-width:640px">打开「创作」写下世界名与背景，一本书就已经能走进去。地点、传说、地图都可以之后再补；不写角色也能用默认的旅人（8 / 8 / 2）进场。</p><div class="btn-row"><a class="btn primary" href="#/create">创建一本世界书 →</a><a class="btn" href="#/tutorial">先看新手教程</a></div></div>';
-  }
-
-  /* ---------- 页面：大厅 ---------- */
-  function pageHome() {
-    var worlds = worldList(), st = stats();
-    var statBox = '<div class="stat-box"><div class="eyebrow" style="margin-bottom:4px">SYSTEM / 当前配置</div>' +
-      '<div class="stat-row"><span class="k">WORLDS / 世界</span><span class="v">' + pad(st.worlds) + '</span></div>' +
-      '<div class="stat-row"><span class="k">LOCATIONS / 地点</span><span class="v">' + pad(st.locs) + '</span></div>' +
-      '<div class="stat-row"><span class="k">MEMORIES / 记忆</span><span class="v">' + pad(st.memories) + '</span></div>' +
-      '<div class="stat-row"><span class="k">MODULES / 模组</span><span class="v">' + pad(st.modules) + '</span></div>' +
-      '<div class="stat-row"><span class="k">SCENES / 启程</span><span class="v">' + pad(st.scenes) + '</span></div>' +
-      '<div class="stat-row"><span class="k">ENGINE / 引擎</span><span class="v">v1.0.4</span></div>' +
-      '<div class="stat-note">先挑世界，再挑身份。每一本书都从第一页开始；你写下的每一句，都会留在书脊里。</div></div>';
-    var hero = '<section class="panel hero"><div class="hero-copy"><div class="script">A Library of Imagined Worlds</div><div class="eyebrow" style="margin-top:2px">01 — WORLD SELECT / 书架</div><h1 class="display">挑一本书，<br><span class="coral">再走进去。</span><span class="underline"></span></h1><p class="lead">这不是一间聊天室，而是一座有年表、有势力、有规矩的藏书楼。每一个世界都是一本厚书：谁在掌权，谁在暗处记账，哪一条规矩会在第三幕要你的命，全都写在纸页上。你带着自己的角色走进去，说过的话、欠下的人情、结下的仇怨，都会被同一套记忆引擎逐条记下——关掉页面再回来，他们仍然认得你。</p><p class="quote">“Every world is a book; every choice, a page.”</p><div class="btn-row"><a class="btn primary big" href="#/create">创建一本世界书 →</a><a class="btn" href="#/tutorial">新手教程</a><a class="btn" href="#/manual">说明书</a></div></div><div class="hero-art" style="background-image:url(\'art/hero.jpg\')">' + statBox + '<div class="hero-cap">NIGHTVOYAGE · A FIELD GUIDE TO IMAGINED WORLDS</div></div></section>';
-    var strip = '<div class="steps-strip"><span class="lbl">怎么开始</span><span><b>01</b>挑一本世界书，把背景读完</span><span><b>02</b>选一张角色卡，或当场自己写一个</span><span><b>03</b>挑个地点走进去，说第一句话</span></div>';
-    var list = worlds.length ? '<div class="world-list">' + worlds.map(worldCard).join('') + '</div>' : emptyShelfHtml();
-    var features = '<div class="features"><article class="panel feature"><img src="art/memory.jpg" alt="记忆树"><div class="body"><h4>记忆会变重，也会变轻</h4><p>每一句话都进入记忆树。和当前行动相关的旧事会被召回，并压得更重；太久没被提起的事会慢慢变轻。</p></div></article><article class="panel feature"><img src="art/dice.jpg" alt="D20 骰子"><div class="body"><h4>核心 D20，一条难度线</h4><p>体质、理智、声望三条属性。d20 + 属性 ≥ 难度；20 顺势，1 逆势；失败会真的扣属性，体质归零会倒下。</p></div></article><article class="panel feature"><img src="art/backup.jpg" alt="备份"><div class="body"><h4>本地优先，离线可玩</h4><p>不填 API Key 也能玩：本地规则会写旁白、掷骰与记账。所有内容保存在本机，到「我」页可以导出 JSON 备份。</p></div></article></div>';
-    return hero + strip + '<div class="section-head"><div class="left"><span class="section-title">AVAILABLE WORLDS / 已开放</span><span class="muted small">' + worlds.length + ' 本已开放</span></div><a class="btn small" href="#/worlds">全部世界书 →</a></div>' + list + '<div class="section-head"><div class="left"><span class="section-title">HOW IT WORKS / 夜航怎么运转</span></div></div>' + features;
-  }
-
-  /* ---------- 页面：世界书 ---------- */
-  function pageWorlds() {
-    var worlds = worldList();
-    return '<div class="section-head" style="margin-top:0"><div class="left"><span class="kicker-row"><span class="eyebrow">WORLDBOOK PLAZA / 世界书</span></span></div><a class="btn primary" href="#/create">＋ 发布世界书</a></div><p class="muted" style="margin:0 0 14px;max-width:820px">世界书只写世界观：背景、规则、地点、传说，可附一张可选的地图。角色卡与模组挂在书后的另一层，不会混进书里。书架上现在是空的，因为第一本应该由你来写。</p>' + (worlds.length ? '<div class="world-list">' + worlds.map(worldCard).join('') + '</div>' : emptyShelfHtml());
-  }
-
-  function pageWorld(id) {
-    var w = S.worlds[id];
-    if (!w) return '<div class="panel empty"><h3>没有找到这本书</h3><p class="muted">它可能已经被删除，或者存档来自另一台设备。</p><a class="btn primary" href="#/worlds">回到世界书广场</a></div>';
-    var locs = locsOf(w), sc = S.scenes[w.id];
-    var tabs = ['背景', '规则', '地点', '传说', '地图'];
-    var tab = S.ui.worldTab; if (tabs.indexOf(tab) < 0) tab = '背景';
-    var content = '';
-    if (tab === '背景') {
-      content = '<div class="book-text">' + textBlocks(w.background) + '</div>';
-    } else if (tab === '规则') {
-      var rules = String(w.rules || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
-      content = '<div class="rule-callout" style="margin-top:0">这本书的判定永远使用「核心 D20」。下面只记录这个世界的魔法浓度、力量等级、禁忌与规矩。</div>' +
-        (rules.length ? '<ul class="rule-list" style="margin-top:14px">' + rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' : '<p class="muted" style="margin-top:12px">没有额外的世界规则，使用核心 D20。</p>');
-    } else if (tab === '地点') {
-      content = '<div class="loc-list">' + locs.map(function (l) {
-        return '<div class="loc-card"><h4>' + esc(l.name) + '</h4><p class="desc">' + esc(l.desc || '（没有描述）') + '</p>' + (l.hook ? '<p class="hook">钩子：' + esc(l.hook) + '</p>' : '') + '<button type="button" class="btn small" data-act="enter-loc" data-id="' + esc(w.id) + '" data-loc="' + esc(l.id) + '">从这里进场 →</button></div>';
-      }).join('') + '</div>';
-    } else if (tab === '传说') {
-      content = (w.legends || []).length ? '<ul class="legend-list">' + w.legends.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : '<p class="muted">这本书还没有写下传说。</p>';
-    } else {
-      content = mapViewHtml(w, locs[0].id, { caption: w.map ? '这张地图来自世界书；进入场景后会优先显示它。' : '引擎按地点自动生成的地图；想换成手绘图，可以在创作页补上地图。' });
-    }
-    var chips = ['<span class="chip dark">' + locs.length + ' 处地点</span>', '<span class="chip dark">' + (w.legends || []).length + ' 条传说</span>', '<span class="chip dark">难度中</span>'];
-    if (w.flagged) chips.push('<span class="chip dark">本地检查 · 有疑点</span>');
-    if (sc && sc.started) chips.push('<span class="chip dark">已走 ' + (sc.tick || 0) + ' 回合</span>');
-    var ch = activeChar();
-    var banner = '<section class="banner" style="background-image:url(\'' + esc(coverFor(w)) + '\')"><div class="banner-actions"><a class="btn" href="#/worlds">← 世界书广场</a></div><div class="eyebrow">WORLD FILE / ' + esc(String(w.id).toUpperCase()) + '</div><h2>' + esc(w.name) + '</h2><div class="sub">' + esc(brief(w.background, 130)) + '</div><div class="chips">' + chips.join('') + '</div></section>';
-    var enter = '<div class="panel panel-pad"><div class="eyebrow">ENTER / 进场</div><p class="hint" style="margin-top:4px">选一个地点开始这一回合。进入后会按这个世界的记忆继续；换地点会记作一次移动。</p><div class="enter-list"><a class="btn primary" href="#/scene/' + enc(w.id) + '">' + (sc && sc.started ? '继续上次的回合 →' : '开始这一回合 →') + '</a>' + locs.map(function (l) {
-      return '<button type="button" class="btn" data-act="enter-loc" data-id="' + esc(w.id) + '" data-loc="' + esc(l.id) + '">→ ' + esc(l.name) + '</button>';
-    }).join('') + '</div></div>';
-    var activeCard = '<div class="panel panel-pad"><div class="eyebrow">ACTIVE CHARACTER / 当前角色</div><div class="char-top" style="margin-top:9px"><span class="avatar" style="background:' + safeColor(ch.color) + '">' + esc(initial(ch.name)) + '</span><div><div class="char-name">' + esc(ch.name) + '</div><div class="char-role">' + esc(ch.role || '无籍旅人') + '</div></div></div>' + statBars(ch.body, ch.sanity, ch.fame) + '<p class="hint">换卡只换属性与身份，不会改世界书。进场后属性会单独记在这个世界。</p><a class="btn small" href="#/chars">换一张角色卡</a></div>';
-    var side = '<aside class="side-stack">' + enter + activeCard + '</aside>';
-    var tabsHtml = '<div class="tabs">' + tabs.map(function (t) { return '<button type="button" class="tab' + (t === tab ? ' active' : '') + '" data-act="world-tab" data-tab="' + t + '">' + t + '</button>'; }).join('') + '</div>';
-    var main = '<div class="panel"><div class="kicker-row"><span class="eyebrow">WORLD FILE / ' + esc(w.name) + '</span></div>' + tabsHtml + '<div class="tab-panel">' + content + '</div><div class="divider"></div><div class="danger-zone"><span class="muted small">删除后，这本书的地点、传说与进行中的回合都会消失。</span><button type="button" class="btn small danger" data-act="delete-world" data-id="' + esc(w.id) + '">删除这本书</button></div></div>';
-    return banner + '<div class="world-layout">' + main + side + '</div>';
-  }
-
-  /* ---------- 页面：创作 ---------- */
-  function pageCreate() {
-    CREATE_MAP = null;
-    return '<div class="panel intro-row"><div><div class="kicker-row"><span class="eyebrow">COMMUNITY STUDIO / 创作</span></div><h2>写一本能被走进去的世界书</h2><p class="muted" style="margin:6px 0 0">世界书回答「这是个什么地方」：背景、规则、地点、传说，还可以附一张地图。角色卡与规则书是另挂的层，不混进书里。所有内容只保存在本机。</p><div class="btn-row" style="margin-top:10px"><a class="btn small" href="#/create/module">＋ 写一个模组</a><a class="btn small" href="#/mods">模组广场</a><a class="btn small" href="#/plugins">插件</a></div></div><img src="art/create.jpg" alt="创作插画"></div>' +
-      '<div class="panel"><form id="createForm" autocomplete="off">' +
-      '<div class="field"><label class="label" for="f-name">01 · 世界书名称 <span class="req">必填</span></label><input class="input" id="f-name" maxlength="40" placeholder="例如：雾港纪事"><div class="hint">最多 40 字。读者在大厅、书脊与场景顶部都会看到它。</div></div>' +
-      '<div class="field"><label class="label" for="f-background">02 · 背景 <span class="req">必填</span></label><textarea class="textarea tall" id="f-background" maxlength="2400" placeholder="只写这个世界本身：它的时代、地貌、谁在掌权、什么值得争夺、世界如何运转……"></textarea><div class="hint">最多 2400 字。把地点、传说甚至规则混在背景里也可以，稍后审阅不会拦截你；但不要写可扮演的角色卡、模组三幕或系统提示词。</div></div>' +
-      '<div class="field"><label class="label" for="f-rules">03 · 世界规则 <span class="opt">可选</span></label><textarea class="textarea" id="f-rules" maxlength="1200" placeholder="每行一条，例如：&#10;低魔：魔法稀有而昂贵，施法要付出记忆作代价。&#10;魔法等级：一至三星是街头术士，四星以上被教会登记。&#10;魔法观：教会视未被登记的力量为异端。"></textarea><div class="hint">只写这个世界的魔法浓度、力量等级与禁忌，不写 d20、掷骰或先攻——判定永远走「核心 D20」。留空也可以。</div></div>' +
-      '<div class="field"><label class="label" for="f-locations">04 · 地点 <span class="opt">可选</span></label><textarea class="textarea" id="f-locations" placeholder="每行一处：名称|描述|钩子&#10;旧码头|木桩上挂着一排生锈的灯|守夜人说，昨晚有人从水里爬上来&#10;灯塔广场|雾里只有一盏灯亮着|灯油只剩最后一夜"></textarea><div class="hint">最多 12 处。地点是场景的入口，也是角色的落脚点。留空时，引擎会补一个「未名之地」，第一回合由你或旁白给它起名。</div></div>' +
-      '<div class="field"><label class="label" for="f-legends">05 · 背景传说 <span class="opt">可选</span></label><textarea class="textarea" id="f-legends" maxlength="2400" placeholder="每行一条，例如：&#10;三百年前，雾港的灯塔第一次没有亮。&#10;潮水退去时，沙滩上多了一排不是人的脚印。"></textarea><div class="hint">最多 16 条。历史事件、神话、民间传闻都可以；不要写可扮演的角色卡、NPC 好感度或模组三幕。</div></div>' +
-      '<div class="field"><div class="label">06 · 地图 <span class="opt">可选</span></div><div class="choice-row" id="map-choices"><label class="choice"><input type="radio" name="mapmode" value="none" checked><span>不附地图</span></label><label class="choice"><input type="radio" name="mapmode" value="text"><span>文字描述</span></label><label class="choice"><input type="radio" name="mapmode" value="image"><span>上传图片</span></label></div>' +
-      '<div id="map-text-wrap" class="hidden"><textarea class="textarea" id="f-map-text" maxlength="1600" placeholder="旧码头在北，灯塔广场在东；断桥把两片城区分开，雾里只有一条石阶能下到水边。"></textarea><div class="hint">最多 1600 字。写方位与地标就够了，不需要写成小说。</div></div>' +
-      '<div id="map-image-wrap" class="hidden"><input class="file-input" type="file" id="f-map-image" accept="image/png,image/jpeg,image/webp"><div class="hint">支持 PNG / JPEG / WebP。图片会自动压到 1280 像素以内的 JPEG，并随存档保存在本机。</div><div id="map-preview" class="map-preview"></div><div class="err" id="map-upload-err"></div></div>' +
-      '<div class="hint">不附地图时，场景里会显示引擎按地点自动生成的地图。想换地图或之后补地点，可以回「我」页导出备份后重新写一本。</div></div>' +
-      '<div class="btn-row"><button type="submit" class="btn primary big">我写完了 →</button><button type="button" class="btn" id="btn-example">用示例填表单</button></div><div class="err" id="create-err"></div></form></div>';
-  }
-
-  function setCreateMapMode(mode) {
-    var radios = $$('input[name="mapmode"]');
-    radios.forEach(function (r) { r.checked = (r.value === mode); });
-    var tw = $('#map-text-wrap'), iw = $('#map-image-wrap');
-    if (tw) tw.classList.toggle('hidden', mode !== 'text');
-    if (iw) iw.classList.toggle('hidden', mode !== 'image');
-  }
-
-  function showMapPreview(info) {
-    var wrap = $('#map-preview'); if (!wrap) return;
-    if (!info) { wrap.innerHTML = ''; return; }
-    wrap.innerHTML = '<img src="' + info.data + '" alt="地图预览"><div class="cap"><span>' + esc(info.filename) + ' · ' + info.width + '×' + info.height + '</span><button type="button" class="link-btn" id="btn-remove-map">移除已选地图</button></div>';
-    var b = $('#btn-remove-map');
-    if (b) b.onclick = function () {
-      CREATE_MAP = null;
-      var fi = $('#f-map-image'); if (fi) fi.value = '';
-      showMapPreview(null);
-    };
-  }
-
-  function fillExample() {
-    var name = $('#f-name'); if (!name) return;
-    name.value = EXAMPLE.name;
-    $('#f-background').value = EXAMPLE.background;
-    $('#f-rules').value = EXAMPLE.rules;
-    $('#f-locations').value = EXAMPLE.locations.map(function (l) { return [l.name, l.desc, l.hook].join('|'); }).join('\n');
-    $('#f-legends').value = EXAMPLE.legends.join('\n');
-    $('#f-map-text').value = EXAMPLE.map.text;
-    setCreateMapMode('text');
-    showMapPreview(null);
-    $('#create-err').textContent = '';
-    toast('已填入示例《雾港纪事》。可以改名字、地点，再点「我写完了」。');
-  }
-
-  function readMapFile(file) {
-    return new Promise(function (resolve, reject) {
-      if (!file) { reject(new Error('没有选到图片。')); return; }
-      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { reject(new Error('只支持 PNG、JPEG 或 WebP 图片。')); return; }
-      if (file.size > 16 * 1024 * 1024) { reject(new Error('图片太大了，请选 16MB 以内的图片。')); return; }
-      var fr = new FileReader();
-      fr.onerror = function () { reject(new Error('图片读取失败。')); };
-      fr.onload = function () {
-        var img = new Image();
-        img.onerror = function () { reject(new Error('这张图片无法显示，请换一张。')); };
-        img.onload = function () {
-          var max = 1280;
-          var scale = Math.min(1, max / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-          var cw = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
-          var chh = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
-          var canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = chh;
-          var ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#f7efde'; ctx.fillRect(0, 0, cw, chh);
-          ctx.drawImage(img, 0, 0, cw, chh);
-          var data;
-          try { data = canvas.toDataURL('image/jpeg', 0.82); } catch (e) { reject(new Error('图片压缩失败。')); return; }
-          if (data.length > 2400000) { reject(new Error('图片压缩后仍偏大，请换一张小一点的图。')); return; }
-          resolve({ data: data, filename: file.name || '手绘地图', width: cw, height: chh });
-        };
-        img.src = fr.result;
-      };
-      fr.readAsDataURL(file);
-    });
-  }
-
-  function parseLocations(text) {
-    var out = [];
-    String(text || '').split(/\r?\n/).forEach(function (line) {
-      line = line.trim(); if (!line || out.length >= 12) return;
-      var parts = line.split('|');
-      var name = (parts[0] || '').trim();
-      if (!name) name = '地点 ' + (out.length + 1);
-      out.push({ id: uid('loc'), name: name.slice(0, 30), desc: (parts[1] || '').trim().slice(0, 180), hook: (parts[2] || '').trim().slice(0, 180) });
-    });
-    return out;
-  }
-  function parseLegends(text) {
-    return String(text || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 16).map(function (x) { return x.slice(0, 220); });
-  }
-
-  function auditWorld(p) {
-    var issues = [], bg = String(p.background || ''), all = bg + '\n' + String(p.rules || '');
-    function add(level, title, detail) { issues.push({ level: level, title: title, detail: detail }); }
-    var dense = bg.replace(/\s/g, '');
-    if (dense.length < 30) add('medium', '内容偏薄 · 背景偏薄', '背景不足 30 个字，玩家进场后可能缺少可抓的线索。多写两句世界现状与矛盾。');
-    if (/(角色卡|NPC|好感度\s*[:：]|属性\s*[:：])/.test(bg)) add('medium', '混入角色 · 世界书里混入了角色卡 / NPC 设定', '把角色卡、属性、装备、好感度与对话脚本移到「角色」页；世界书只保留世界与不可扮演的历史人物。');
-    if (/(d20|掷骰|检定|先攻|回合制)/i.test(all)) add('medium', '混入规则书 · 世界书里混入了游戏判定规则书', '把 d20、掷骰、检定、先攻、回合制等判定机制留给「核心 D20」；世界书的规则栏只写魔法浓度、等级与魔法观。');
-    if (/(第一幕|第二幕|第三幕|三幕合议)/.test(bg)) add('medium', '混入模组 · 世界书里混入了模组故事线', '把主线与三幕写进「模组」页；世界书只写世界本身。');
-    if (/(每回合必须|系统提示词|固定插件)/.test(bg)) add('medium', '混入插件 · 世界书里混入了插件 / 提示词', '世界书只写世界本身，不写每回合强制指令或系统提示词。');
-    if (/高魔/.test(all) && /低魔/.test(all)) add('medium', '设定冲突 · 高魔与低魔同时出现', '文中既出现高魔又出现低魔。若是不同地区的分级设定，可以保留并补充说明；否则属于设定冲突。');
-    if (!(p.locations || []).length) add('low', '地点为空 · 将使用「未名之地」', '发布后引擎会补一个「未名之地」作为起点；之后的第一回合可以由你或旁白给它起名。');
-    return issues;
-  }
-
-  function showReview(payload) {
-    DRAFT = payload;
-    var issues = auditWorld(payload);
-    var issueHtml = issues.length ? issues.map(function (i) {
-      return '<div class="issue ' + i.level + '"><div class="issue-title">' + esc(i.title) + '</div><div class="issue-detail">' + esc(i.detail) + '</div></div>';
-    }).join('') : '<div class="issue ok"><div class="issue-title">本地检查通过</div><div class="issue-detail">六栏都读得通。可以先发布；发布后也能在世界书页里看到它。</div></div>';
-    var mapPreview = payload.map ? (payload.map.mode === 'image' ? '<img class="map-image" src="' + payload.map.data + '" alt="地图">' : '<div class="map-text"><div class="map-k">作者的文字地图 · MAP</div><div class="map-tx">' + esc(payload.map.text) + '</div></div>') : '<p class="muted" style="margin:0;font-size:12.5px">地图栏留空（可选）。</p>';
-    var locHtml = payload.locations.length ? payload.locations.map(function (l) {
-      return '<li><strong>' + esc(l.name) + '</strong>' + (l.desc ? ' — ' + esc(l.desc) : '') + (l.hook ? ' <em>（钩子：' + esc(l.hook) + '）</em>' : '') + '</li>';
-    }).join('') : '<li class="muted">还没有地点；发布后引擎会给一个「未名之地」。</li>';
-    var legendHtml = payload.legends.length ? payload.legends.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') : '<li class="muted">尚未填写。</li>';
-    openModal('<div class="kicker-row"><span class="eyebrow">MANUSCRIPT REVIEW / 世界书审阅</span></div><h2 class="modal-title">世界书审阅</h2><p class="modal-issue-summary">本地规则先过一遍：' + (issues.length ? issues.length + ' 条要留意（不会拦你进场，随时能改）。' : '没有发现明显问题。') + '</p>' + issueHtml +
-      '<details class="review-details"><summary>看整理后的六栏</summary><div class="review-fields">' +
-      '<div><label>名称</label><p>' + esc(payload.name) + '</p></div>' +
-      '<div><label>背景</label><div class="pre">' + esc(payload.background) + '</div></div>' +
-      '<div><label>世界规则</label><div class="pre">' + esc(payload.rules || '（留空，使用核心 D20）') + '</div></div>' +
-      '<div><label>地点</label><ul>' + locHtml + '</ul></div>' +
-      '<div><label>背景传说</label><ul>' + legendHtml + '</ul></div>' +
-      '<div><label>地图</label>' + mapPreview + '</div>' +
-      '</div></details>' +
-      '<div class="btn-row end"><button type="button" class="btn" id="review-back">返回更改</button><button type="button" class="btn primary" id="review-publish">直接发布</button></div>' +
-      '<p class="hint">带问题也可以发布；这本书会带上「本地检查 · 有疑点」标签，之后仍可查看或删除。</p>');
-    $('#review-back').onclick = closeModal;
-    $('#review-publish').onclick = function () { closeModal(); publishWorld(payload, issues); };
-  }
-
-  function publishWorld(payload, issues) {
-    var id = uid('w');
-    var locations = payload.locations.length ? payload.locations : [placeholderLoc()];
-    var w = {
-      id: id, createdAt: now(), name: payload.name, background: payload.background,
-      rules: payload.rules || '', locations: locations, legends: payload.legends || [],
-      map: sanitizeMap(payload.map), flagged: issues.length > 0, audit: issues.map(function (i) { return i.title; })
-    };
-    S.worlds[id] = w;
-    S.currentWorldId = id;
-    if (!save()) return;
-    toast('已发布《' + w.name + '》');
-    go('#/world/' + enc(id));
-  }
-
-  function wireCreate() {
-    var form = $('#createForm'); if (!form) return;
-    var radios = $$('input[name="mapmode"]', form);
-    radios.forEach(function (r) {
-      r.addEventListener('change', function () {
-        var mode = 'none';
-        radios.forEach(function (x) { if (x.checked) mode = x.value; });
-        setCreateMapMode(mode);
-        if (mode === 'image') showMapPreview(CREATE_MAP);
-      });
-    });
-    var exampleBtn = $('#btn-example');
-    if (exampleBtn) exampleBtn.addEventListener('click', fillExample);
-    var fi = $('#f-map-image');
-    if (fi) {
-      fi.addEventListener('change', function () {
-        var file = fi.files && fi.files[0]; if (!file) return;
-        var errEl = $('#map-upload-err'); if (errEl) errEl.textContent = '正在处理图片…';
-        readMapFile(file).then(function (info) {
-          CREATE_MAP = info;
-          if (errEl) errEl.textContent = '';
-          showMapPreview(info);
-        }).catch(function (err) {
-          CREATE_MAP = null;
-          if (errEl) errEl.textContent = (err && err.message) ? err.message : '图片无法读取。';
-          fi.value = '';
-          showMapPreview(null);
-        });
-      });
-    }
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var errEl = $('#create-err'); if (errEl) errEl.textContent = '';
-      function fail(msg) { if (errEl) errEl.textContent = msg; toast(msg); }
-      var name = $('#f-name').value.trim();
-      var bg = $('#f-background').value.trim();
-      if (!name) { fail('请填写 01 世界书名称。'); $('#f-name').focus(); return; }
-      if (!bg) { fail('请填写 02 背景。'); $('#f-background').focus(); return; }
-      var rules = $('#f-rules').value.trim().slice(0, 1200);
-      var locs = parseLocations($('#f-locations').value);
-      var legends = parseLegends($('#f-legends').value);
-      var mode = 'none';
-      radios.forEach(function (r) { if (r.checked) mode = r.value; });
-      var map = null;
-      if (mode === 'text') {
-        var mt = $('#f-map-text').value.trim();
-        if (mt) map = { mode: 'text', text: mt.slice(0, 1600) };
-      } else if (mode === 'image') {
-        if (!CREATE_MAP) { fail('你选了上传图片，但还没有选到图片。可以选一张，或改回「不附地图」。'); return; }
-        map = { mode: 'image', data: CREATE_MAP.data, filename: CREATE_MAP.filename };
-      }
-      showReview({ name: name.slice(0, 40), background: bg.slice(0, 2400), rules: rules, locations: locs, legends: legends, map: map });
-    });
-  }
-
-  /* ---------- 页面：角色 ---------- */
-  function pageChars() {
-    var cards = S.chars.map(function (ch) {
-      var active = ch.id === S.currentCharId;
-      return '<article class="char-card"><div class="char-top"><span class="avatar" style="background:' + safeColor(ch.color) + '">' + esc(initial(ch.name)) + '</span><div><div class="char-name">' + esc(ch.name) + (active ? ' <span class="chip coral" style="vertical-align:middle">当前</span>' : '') + '</div><div class="char-role">' + esc(ch.role || '无籍旅人') + '</div></div></div>' +
-        (ch.desc ? '<p class="char-quote">「' + esc(ch.desc) + '」</p>' : '') + statBars(ch.body, ch.sanity, ch.fame) +
-        '<div class="char-actions">' + (active ? '' : '<button type="button" class="btn small primary" data-act="set-char" data-id="' + esc(ch.id) + '">设为当前角色</button>') + '<button type="button" class="btn small danger" data-act="delete-char" data-id="' + esc(ch.id) + '">删除</button></div></article>';
-    }).join('');
-    return '<div class="panel intro-row"><div><div class="kicker-row"><span class="eyebrow">CHARACTER PLAZA / 角色</span></div><h2>先选一张起手式，或者自己写一个</h2><p class="muted" style="margin:6px 0 0">角色卡只是一句身份、一句自我介绍与三条属性（体质 / 理智 / 声望，各 1–10）。进场后属性会记进那个世界的独立存档。不建角色也能用默认的旅人（8 / 8 / 2）。</p></div><img src="art/character.jpg" alt="角色插画"></div>' +
-      '<div class="panel"><div class="kicker-row"><span class="eyebrow">NEW CHARACTER / 新角色</span></div><form id="charForm" autocomplete="off"><div class="form-grid-2"><div class="field"><label class="label" for="c-name">名字 <span class="req">必填</span></label><input class="input" id="c-name" maxlength="20" placeholder="例如：失誓骑士"></div><div class="field"><label class="label" for="c-role">职业 / 身份</label><input class="input" id="c-role" maxlength="24" placeholder="例如：战士 · 灰烬王座"></div></div><div class="field"><label class="label" for="c-desc">一句话</label><input class="input" id="c-desc" maxlength="160" placeholder="例如：「我不替王国打仗了，但我还替人挡刀。」"></div><div class="stat-inputs"><div class="stat-input"><label for="c-body">体质</label><input class="input" id="c-body" type="number" min="1" max="10" value="8"></div><div class="stat-input"><label for="c-sanity">理智</label><input class="input" id="c-sanity" type="number" min="1" max="10" value="8"></div><div class="stat-input"><label for="c-fame">声望</label><input class="input" id="c-fame" type="number" min="1" max="10" value="2"></div></div><div class="btn-row" style="margin-top:14px"><button type="submit" class="btn primary">＋ 发布角色</button><span class="hint" style="margin-top:0">属性 1–10；建卡后仍可在场景里靠事件增减。</span></div><div class="err" id="char-err"></div></form></div>' +
-      '<div class="section-head"><div class="left"><span class="section-title">ROSTER / 可用角色</span><span class="muted small">' + S.chars.length + ' 张角色卡</span></div></div>' +
-      (S.chars.length ? '<div class="char-list">' + cards + '</div>' : '<div class="panel empty"><h3>还没有角色卡</h3><p class="muted" style="margin:0">不写也没关系：进场时默认用「旅人」，体质 8、理智 8、声望 2。想认真玩，再写一张。</p></div>');
-  }
-
-  function wireChars() {
-    var f = $('#charForm'); if (!f) return;
-    f.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var errEl = $('#char-err'); if (errEl) errEl.textContent = '';
-      var name = $('#c-name').value.trim();
-      if (!name) { if (errEl) errEl.textContent = '请给角色起个名字。'; $('#c-name').focus(); return; }
-      var ch = {
-        id: uid('c'), name: name.slice(0, 20),
-        role: ($('#c-role').value.trim() || '无籍旅人').slice(0, 24),
-        desc: $('#c-desc').value.trim().slice(0, 160),
-        body: clampInt($('#c-body').value, 1, 10, 8),
-        sanity: clampInt($('#c-sanity').value, 1, 10, 8),
-        fame: clampInt($('#c-fame').value, 1, 10, 2),
-        color: COLORS[S.chars.length % COLORS.length].value
-      };
-      S.chars.push(ch);
-      if (!S.currentCharId) S.currentCharId = ch.id;
-      save();
-      toast('已发布角色「' + ch.name + '」');
-      render();
-    });
-  }
-
-  /* ---------- 页面：规则 ---------- */
-  function pageRules() {
-    var rows = D20.map(function (r) { return '<li><b>' + esc(r[0]) + '：</b>' + esc(r[1]) + '</li>'; }).join('');
-    return '<div class="rules-layout"><div><div class="panel"><div class="kicker-row"><span class="eyebrow">RULESET PLAZA / 规则书</span></div><h2>核心 D20</h2><p class="muted" style="margin:4px 0 12px">三属性、一条难度线，掷骰决定成败。夜航只带这一套判定规则，创建世界书时不用再写 d20 数值。</p><ul class="rule-list">' + rows + '</ul><div class="rule-callout">世界书里的「规则」栏写的是那个世界的魔法浓度、等级与魔法观，不承担判定；判定永远走核心 D20。Android、Windows 与 DSH 插件用的是同一套判定。</div></div>' +
-      '<div class="panel" style="margin-top:16px"><div class="kicker-row"><span class="eyebrow">AT THE TABLE / 在场景里怎么用</span></div><h3 style="margin-bottom:6px">不用手动选骰子</h3><p class="muted" style="margin:0;line-height:1.9">你在场景里输入行动后，引擎会按用词自动选属性：动手、奔跑、硬闯看体质；调查、观察、潜行看理智；说服、交涉、威胁看声望。输入里带「困难 / 危险 / 强行」会把难度提到 13，带「极难 / 不可能」提到 16，否则是 10。写「优势 / 有利 / 占优」会掷两次取高，写「劣势 / 不利 / 被压制」掷两次取低。判定结果会直接写进旁白与记忆，不需要你另点骰子。</p></div></div>' +
-      '<aside class="rules-art"><img src="art/dice.jpg" alt="D20 骰子插画"><div class="cap">掷出 20 是顺势，掷出 1 是逆势。骰子不会替你决定故事，只决定代价。</div></aside></div>';
-  }
-
-  /* ---------- 页面：新手教程 ---------- */
-  var TUTORIAL = [
-    { title: '写第一本世界书', img: 'art/world.jpg', cap: '世界书只写世界本身：背景、规则、地点、传说，可附一张地图。', body: '<p>打开「创作 → 世界书」，填 01 世界名与 02 背景。最少这两栏就能发布；06 地图可以留空，也可以写一段文字或上传一张图。</p><p>最省事的做法：点下面的按钮，到创作页用《雾港纪事》作示例，再改成你自己的名字与地点。</p><p><strong>示例世界《雾港纪事》</strong>：被潮汐与雾包围的自由港，低魔、守夜人、灯塔广场与旧码头。</p>', btn: { act: 'tut-example', label: '去创作页，用示例填表单' } },
-    { title: '建一张角色卡', img: 'art/character.jpg', cap: '角色是身份与三条属性，不是另一个人格。', body: '<p>到「角色」页写一个名字、一句自我介绍与三条属性。体质管动作与硬闯，理智管调查与观察，声望管交涉与说服。</p><p>不建角色也能玩：默认的「旅人」会以 8 / 8 / 2 进场。把角色卡设为「当前角色」后，下一次进入新世界会按它初始化属性；已经在进行中的世界不会被追溯修改。</p>', link: { href: '#/chars', label: '去角色页' } },
-    { title: '挑一本书，走进第一处地点', img: 'art/scene.jpg', cap: '场景是书页的现场：地点、旁白、你的行动与骰子。', body: '<p>回到「世界书广场」，挑一本已发布的书，点「直接进场」或进入世界书后选一个地点。</p><p>世界书页右侧的「ENTER / 进场」会列出所有地点。第一次进场会落在你选的地点；之后换地点会记作一次移动，并消耗一个回合。</p>', link: { href: '#/worlds', label: '去世界书广场' } },
-    { title: '说第一句话', img: 'art/dice.jpg', cap: '写清楚「做什么、对谁做、做到什么程度」，判定更容易接住你。', body: '<p>在场景底部输入框写你要做的事，按 Enter 或点「执行 →」。比如：「我把信压在桌上，问赛拉这封信原本要送到谁手里。」</p><p>引擎会自动判断要不要掷骰：写「优势 / 有利 / 占优」会掷两次取高，写「劣势 / 不利 / 被压制」掷两次取低。骰子落定后会显示 d20 + 属性与难度；成功或失败都会写进旁白，并可能增减属性。</p>', btn: { act: 'tut-scene', label: '去第一个世界说第一句话' } },
-    { title: '看记忆与时间线', img: 'art/memory.jpg', cap: '记忆带权重与衰减分；被召回的旧事会变重。', body: '<p>在场景里点「记忆」标签，可以看到当前世界记下的每一条记忆：检索分数、权重、回合与地点。与当前行动用词重叠的旧事会被优先召回，权重增加；太久没被提起的会随时间衰减。</p><p>下面的「记忆工作台」可以把一条记忆改写、固定（不再衰减）或归档（默认不参与检索）；固定与归档都能随时恢复。</p><p>点「时间线」标签，可以按倒序回看每一回合发生了什么。判定记录也会保留在时间线里。</p>', btn: { act: 'tut-memory', label: '打开第一个世界的记忆' } },
-    { title: '用模组与插件扩充世界', img: 'art/map.jpg', cap: '模组是三幕主线，插件是七个可开关的世界功能。', body: '<p>进入世界书页的「地图」标签，可以看到作者地图：文字地图是一张纸页卡片，图片地图会直接铺开，没写地图时引擎会按地点自动画一张节点图。</p><p>到「模组」页可以发布自己的模组，或者用示例「雾港的第七盏灯」开局：三幕会跟着回合推进，可随时放下。到「插件」页可以按世界开关物品栏、地图、角色面板、世界输入、时线、动态视觉与人味语感七项功能。</p>', link: { href: '#/mods', label: '去模组页' } },
-    { title: '备份与清空', img: 'art/backup.jpg', cap: '所有内容保存在本机；换设备前先导出 JSON。', body: '<p>到「我」页可以填写 API Key（不填也能离线玩）、导出全部存档为 JSON、导入旧备份，或者清空所有数据。</p><p>导出文件包含世界书、角色、场景、记忆与设置（包括 API Key），请自己妥善保管，不要发给陌生人。</p>', link: { href: '#/me', label: '去「我」页' } }
-  ];
-
-  function pageTutorial() {
-    var done = S.tutorial.done || [];
-    var count = done.length, pct = Math.round(count / TUTORIAL.length * 100);
-    var steps = TUTORIAL.map(function (t, i) {
-      var isDone = done.indexOf(i) >= 0;
-      var action = '';
-      if (t.btn) action = '<button type="button" class="btn small primary" data-act="' + t.btn.act + '">' + esc(t.btn.label) + '</button>';
-      if (t.link) action = '<a class="btn small primary" href="' + t.link.href + '">' + esc(t.link.label) + '</a>';
-      return '<section class="tut-step' + (isDone ? ' done' : '') + '" data-step="' + i + '"><div class="tut-head"><span class="num">STEP ' + (i + 1) + ' / 7</span><h3>' + esc(t.title) + '</h3><span class="tut-done-tag">✓ 已完成</span><input type="checkbox" class="tut-check" data-idx="' + i + '" aria-label="标记第 ' + (i + 1) + ' 步已完成"' + (isDone ? ' checked' : '') + '></div><div class="tut-body"><div><p>' + t.body + '</p><div class="btn-row">' + action + '</div></div><figure class="tut-figure"><img src="' + t.img + '" alt="' + esc(t.title) + '" loading="lazy"><figcaption>' + esc(t.cap) + '</figcaption></figure></div></section>';
-    }).join('');
-    return '<section class="panel hero" style="min-height:0"><div class="hero-copy" style="padding:30px 26px 28px 34px"><div class="script">First Steps</div><div class="eyebrow">新手教程 · QUICK START</div><h1 class="display" style="font-size:clamp(32px,4.4vw,52px);margin-top:4px">第一次翻开夜航，<br><span class="coral">从这里开始。</span></h1><p class="lead" style="margin-bottom:6px">七步，从空书架走到第一回合。每一步都有一句该做什么、一个可以点的按钮，以及一张提示图；做完一步就勾一下，进度会留在本机。也可以先跳到「说明书」查细节。</p></div><div class="hero-art" style="background-image:url(\'art/scene.jpg\')"><div class="hero-cap">FIRST STEPS · 7 SMALL STEPS</div></div></section>' +
-      '<div class="panel panel-pad" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><span class="eyebrow" style="color:var(--coral)">TUTORIAL PROGRESS</span><span class="muted small" id="tut-count">教程进度 ' + count + ' / ' + TUTORIAL.length + '</span></div><div class="progress"><i id="tut-bar" style="width:' + pct + '%"></i></div><div class="btn-row" style="margin-top:10px"><a class="btn small" href="#/manual">打开说明书</a><button type="button" class="btn small" data-act="tut-reset">重置进度</button></div></div>' +
-      steps +
-      '<div class="panel empty' + (count >= TUTORIAL.length ? '' : ' hidden') + '" id="tut-all" style="margin-top:14px"><div class="eyebrow">ALL DONE / 七步走完</div><h3>你已经从空书架走到第一回合了。</h3><p class="muted" style="margin:0">接下来就去写自己的世界书吧。遇到问题，随时到「说明书」或「规则」里查。</p><div class="btn-row"><a class="btn primary" href="#/create">创建一本世界书 →</a><a class="btn" href="#/worlds">去世界书广场</a></div></div>';
-  }
-
-  function refreshTutorial() {
-    var count = S.tutorial.done.length;
-    var pct = Math.round(count / TUTORIAL.length * 100);
-    var c = $('#tut-count'); if (c) c.textContent = '教程进度 ' + count + ' / ' + TUTORIAL.length;
-    var b = $('#tut-bar'); if (b) b.style.width = pct + '%';
-    $$('.tut-step').forEach(function (el) {
-      var i = parseInt(el.getAttribute('data-step'), 10);
-      el.classList.toggle('done', S.tutorial.done.indexOf(i) >= 0);
-    });
-    var all = $('#tut-all'); if (all) all.classList.toggle('hidden', count < TUTORIAL.length);
-  }
-
-  function wireTutorial() {
-    $$('.tut-check').forEach(function (cb) {
-      cb.addEventListener('change', function () {
-        var i = parseInt(cb.getAttribute('data-idx'), 10);
-        var arr = S.tutorial.done; var pos = arr.indexOf(i);
-        if (cb.checked && pos < 0) arr.push(i);
-        else if (!cb.checked && pos >= 0) arr.splice(pos, 1);
-        save();
-        refreshTutorial();
-      });
-    });
-  }
-
-  /* ---------- 页面：说明书 ---------- */
-  function pageManual() {
-    return '<div class="manual-actions"><div class="kicker-row" style="margin:0"><span class="eyebrow">USER MANUAL / 使用说明书</span></div><div style="flex:1"></div><a class="btn small" href="manual.html">打开整页说明书</a></div><p class="muted" style="margin:0 0 12px;max-width:820px">12 章带图说明书：从第一本世界书，到 D20、记忆、备份与常见问题。下面是完整版，可以直接翻阅；手机横屏或放大字号会更舒服。</p><iframe class="manual-frame" src="manual.html" title="夜航世界书使用说明书"></iframe>';
-  }
-
-  /* ---------- 页面：我 ---------- */
-  function pageMe() {
-    var st = stats();
-    var colorPicks = COLORS.map(function (c) {
-      return '<label class="color-pick"><input type="radio" name="pcolor" value="' + c.value + '"' + (S.profile.color === c.value ? ' checked' : '') + '><i style="background:' + c.value + '"></i><span>' + c.name + '</span></label>';
-    }).join('');
-    var charOptions = '<option value="">默认旅人（8 / 8 / 2）</option>' + S.chars.map(function (c) {
-      return '<option value="' + esc(c.id) + '"' + (c.id === S.currentCharId ? ' selected' : '') + '>' + esc(c.name) + ' · ' + esc(c.role || '无籍旅人') + '</option>';
-    }).join('');
-    var profile = '<div class="panel me-card"><div class="kicker-row"><span class="eyebrow">PROFILE / 我</span></div><div class="profile-card" style="margin:6px 0 16px"><span class="profile-avatar" style="background:' + safeColor(S.profile.color) + '">' + esc(initial(S.profile.name)) + '</span><div><div class="profile-name">' + esc(S.profile.name) + '</div><div class="profile-sub">' + esc(activeChar().role || '无籍旅人') + ' · 当前角色</div></div></div><form id="profileForm"><div class="field"><label class="label" for="p-name">显示名</label><input class="input" id="p-name" maxlength="16" value="' + esc(S.profile.name) + '"></div><div class="field"><div class="label">名字颜色 <span class="muted small" style="font-weight:400">十色任选</span></div><div class="color-grid">' + colorPicks + '</div><div class="hint">颜色随便挑。真撞上了，NPC 和同行会自己换开，不用你让。</div></div><div class="btn-row"><button type="submit" class="btn primary">保存身份</button></div></form>' +
-      '<div class="divider"></div><div class="field" style="margin-bottom:0"><label class="label" for="cur-char">当前使用的角色卡</label><select class="select" id="cur-char">' + charOptions + '</select><div class="hint">换卡只换属性与身份，不会改你上面挑的名字颜色，也不会追溯修改已经进行中的世界。</div></div></div>';
-    var api = '<div class="panel me-card"><div class="kicker-row"><span class="eyebrow">MODEL / 在线叙事（可选）</span></div><p class="muted" style="margin:4px 0 12px;font-size:12.5px">不填也能玩：本地规则写旁白、判定、记忆与事件。填了 Key，会把世界书、地点、属性、最近记忆与判定结果交给模型，句子更长、也更能接住你的话。Key 只保存在本机，不写入任何云同步。</p><form id="apiForm" autocomplete="off"><div class="field"><label class="label" for="p-key">API Key</label><div style="display:flex;gap:8px"><input class="input" id="p-key" type="password" placeholder="sk-..." value="' + esc(S.settings.apiKey) + '" autocomplete="off" spellcheck="false"><button type="button" class="btn small" id="toggle-key">显示</button></div></div><div class="form-grid-2"><div class="field"><label class="label" for="p-base">Base URL</label><input class="input" id="p-base" value="' + esc(S.settings.baseUrl) + '" placeholder="https://api.deepseek.com" spellcheck="false"></div><div class="field"><label class="label" for="p-model">模型</label><input class="input" id="p-model" value="' + esc(S.settings.model) + '" placeholder="deepseek-chat" spellcheck="false"></div></div><div class="btn-row"><button type="submit" class="btn primary">保存设置</button><button type="button" class="btn" id="btn-test">测试连接</button></div><div class="status-line" id="api-status"></div></form></div>';
-    function uiRadio(name, value, label, cur) {
-      return '<label class="radio-pick"><input type="radio" name="' + name + '" value="' + value + '"' + (cur === value ? ' checked' : '') + '><span>' + label + '</span></label>';
-    }
-    var uiPanel = '<div class="panel" style="margin-top:18px"><div class="kicker-row"><span class="eyebrow">INTERFACE / 界面</span></div><p class="muted" style="margin:4px 0 10px;font-size:12.5px;line-height:1.8">只影响本机界面，不改存档。高对比会关掉纸纹与玻璃效果；减弱动效会停用大部分过渡。</p><div class="ui-grid">' +
-      '<div class="field"><div class="label">界面主题</div><div class="radio-row">' + uiRadio('ui-theme', 'cream', '奶油纸', S.ui.theme) + uiRadio('ui-theme', 'contrast', '高对比', S.ui.theme) + '</div></div>' +
-      '<div class="field"><div class="label">字体大小</div><div class="radio-row">' + uiRadio('ui-font', 'normal', '标准', S.ui.font) + uiRadio('ui-font', 'large', '大号', S.ui.font) + '</div></div>' +
-      '<div class="field"><div class="label">界面动效</div><div class="radio-row">' + uiRadio('ui-motion', 'full', '完整', S.ui.motion) + uiRadio('ui-motion', 'reduce', '减弱', S.ui.motion) + '</div></div>' +
-      '</div></div>';
-    var data = '<div class="panel" style="margin-top:18px"><div class="kicker-row"><span class="eyebrow">ARCHIVE / 存档</span></div><div class="kv-row"><span>世界书</span><span class="v">' + st.worlds + '</span></div><div class="kv-row"><span>地点</span><span class="v">' + st.locs + '</span></div><div class="kv-row"><span>角色卡</span><span class="v">' + st.chars + '</span></div><div class="kv-row"><span>已启程世界</span><span class="v">' + st.scenes + '</span></div><div class="kv-row"><span>记忆</span><span class="v">' + st.memories + '</span></div><div class="btn-row" style="margin-top:14px"><button type="button" class="btn primary" data-act="export">导出存档 JSON</button><label class="btn" for="import-file" style="margin:0">导入存档</label><input id="import-file" class="hidden-file" type="file" accept="application/json,.json"><button type="button" class="btn small danger" data-act="clear-all" style="margin-left:auto">清空所有数据</button></div><div class="hint">导出文件包含全部世界书、角色、场景、记忆与设置（包括 API Key）。请自己妥善保管，不要发给陌生人。导入会整份替换当前存档，请先导出备份。</div></div>' +
-      '<div class="panel" style="margin-top:18px"><div class="kicker-row"><span class="eyebrow">ABOUT / 关于</span></div><h3 style="margin-bottom:4px">夜航 · 世界书 <span class="muted small" style="font-weight:400">Android 完整版 v1.0.4</span></h3><p class="muted" style="margin:0;font-size:12.5px;line-height:1.9">这是与桌面端对齐的完整版：世界书（六栏 + 可选地图）、角色、核心 D20（含优势 / 劣势）、场景、记忆与时间线、记忆工作台（改写 / 固定 / 归档）、模组（三幕推进）、七个可开关插件、物品栏、世界设定、界面偏好、新手教程、说明书与本地存档，全部离线可玩。世界书与记忆存在本机 localStorage；卸载应用会一起清掉，重要存档请先导出。</p><div class="btn-row" style="margin-top:10px"><a class="btn small" href="#/tutorial">新手教程</a><a class="btn small" href="#/manual">说明书</a><a class="btn small" href="#/rules">核心 D20</a></div></div>';
-    return '<div class="me-grid">' + profile + api + '</div>' + uiPanel + data;
-  }
-
-  function exportBackup() {
-    var json = JSON.stringify(S, null, 2);
-    var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    var filename = '夜航世界书-备份-' + stamp + '.json';
-    try {
-      if (window.NightNative && typeof window.NightNative.saveBackup === 'function') {
-        var ret = window.NightNative.saveBackup(json, filename);
-        toast('备份已保存' + (ret ? '：' + String(ret) : '到应用文件目录') + '。');
-        return;
-      }
-    } catch (e) { /* fall through to browser download */ }
-    try {
-      var blob = new Blob([json], { type: 'application/json' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a'); a.href = url; a.download = filename;
-      document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 600);
-      toast('备份已开始下载：' + filename);
-    } catch (e2) { toast('无法导出备份：当前环境不支持文件保存。'); }
-  }
-
-  function importBackupFile(file) {
-    if (!file) return;
-    var fr = new FileReader();
-    fr.onerror = function () { toast('备份文件读取失败。'); };
-    fr.onload = function () {
-      var obj = null;
-      try { obj = JSON.parse(String(fr.result || '')); } catch (e) { toast('这不是有效的 JSON 备份。'); return; }
-      if (!obj || typeof obj !== 'object' || !obj.worlds || typeof obj.worlds !== 'object') { toast('这不是夜航世界书的备份文件。'); return; }
-      var wc = Object.keys(obj.worlds).length;
-      confirmModal({
-        title: '导入这份备份？',
-        body: '备份里有 <b>' + wc + ' 本世界书</b>。导入会<b>整份替换</b>当前本机的全部世界书、角色、场景与设置（包括 API Key），不可撤销。',
-        ok: '替换并导入', danger: true,
-        onOk: function () {
-          S = normalizeState(obj);
-          save();
-          toast('备份已导入。');
-          go('#/home');
-        }
-      });
-    };
-    fr.readAsText(file);
-  }
-
-  function wireMe() {
-    var pf = $('#profileForm');
-    if (pf) pf.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var name = $('#p-name').value.trim() || '旅人';
-      var checked = $('input[name="pcolor"]:checked');
-      S.profile.name = name.slice(0, 16);
-      S.profile.color = safeColor(checked ? checked.value : S.profile.color);
-      save();
-      toast('身份已保存');
-      render();
-    });
-    var cur = $('#cur-char');
-    if (cur) cur.addEventListener('change', function () {
-      S.currentCharId = cur.value;
-      save();
-      toast(cur.value ? '当前角色已切换。下一次进入新世界会使用它的属性。' : '已切回默认旅人。');
-    });
-    var af = $('#apiForm');
-    if (af) af.addEventListener('submit', function (e) {
-      e.preventDefault();
-      S.settings.apiKey = $('#p-key').value.trim();
-      S.settings.baseUrl = $('#p-base').value.trim() || 'https://api.deepseek.com';
-      S.settings.model = $('#p-model').value.trim() || 'deepseek-chat';
-      save();
-      toast('模型设置已保存到本机。');
-      var st = $('#api-status'); if (st) { st.className = 'status-line'; st.textContent = '已保存。' + (S.settings.apiKey ? '下次场景回合会走在线叙事。' : '当前为离线规则叙事。'); }
-    });
-    var tk = $('#toggle-key');
-    if (tk) tk.addEventListener('click', function () {
-      var inp = $('#p-key'); if (!inp) return;
-      var show = inp.type === 'password';
-      inp.type = show ? 'text' : 'password';
-      tk.textContent = show ? '隐藏' : '显示';
-    });
-    var tb = $('#btn-test');
-    if (tb) tb.addEventListener('click', function () {
-      var st = $('#api-status');
-      function setStatus(msg, cls) { if (st) { st.className = 'status-line' + (cls ? ' ' + cls : ''); st.textContent = msg; } }
-      var key = $('#p-key').value.trim();
-      var base = $('#p-base').value.trim() || 'https://api.deepseek.com';
-      var model = $('#p-model').value.trim() || 'deepseek-chat';
-      if (!key) { setStatus('请先填写 API Key。', 'bad'); return; }
-      if (!window.NightNative || typeof window.NightNative.chat !== 'function') { setStatus('当前环境没有原生桥，无法发起在线请求。请安装 Android 应用，或继续离线游玩。', 'bad'); return; }
-      var got = '';
-      tb.disabled = true; tb.textContent = '测试中…';
-      setStatus('正在请求模型…');
-      streamChat({
-        apiKey: key, baseUrl: base, model: model,
-        system: '你是连通性测试助手。只回复用户要求的那几个字，不要添加任何解释。',
-        user: '请只回复四个字：连接成功',
-        onDelta: function (piece) { got += piece; setStatus('正在请求模型… ' + brief(got, 40)); },
-        onDone: function (ok, full) {
-          tb.disabled = false; tb.textContent = '测试连接';
-          var text = String(full || got || '').trim();
-          if (ok && text) setStatus('连接成功：模型回复「' + text.slice(0, 60) + '」。', 'ok');
-          else setStatus('连接失败。请检查 API Key、账户余额、Base URL 与网络。', 'bad');
-        }
-      });
-    });
-    $$('input[name="ui-theme"], input[name="ui-font"], input[name="ui-motion"]').forEach(function (r) {
-      r.addEventListener('change', function () {
-        if (!r.checked) return;
-        if (r.name === 'ui-theme') S.ui.theme = r.value;
-        else if (r.name === 'ui-font') S.ui.font = r.value;
-        else if (r.name === 'ui-motion') S.ui.motion = r.value;
-        save();
-        applyPrefs();
-        toast('界面设置已更新。');
-      });
-    });
-    var imp = $('#import-file');
-    if (imp) imp.addEventListener('change', function () {
-      var file = imp.files && imp.files[0]; if (!file) return;
-      importBackupFile(file);
-      imp.value = '';
-    });
-  }
-
-  /* ---------- 页面：场景 ---------- */
-  function logEntry(e) {
+  function logEntry(e, ch) {
     var idAttr = esc(e.id || '');
     if (e.kind === 'narr') {
       var txt = e.text ? esc(e.text) : (e.pending ? '正在落笔…' : '');
@@ -1322,7 +1515,7 @@
     }
     if (e.kind === 'travel') return '<div class="narr travel-narr"><div class="narr-cap">MOVE / 移动</div><div class="narr-text">' + esc(e.text || '') + '</div></div>';
     if (e.kind === 'player') {
-      return '<div class="bubble-row right"><div class="bubble player"><div class="bubble-meta">' + esc(S.profile.name || '旅人') + ' · 你 · T' + esc(String(e.tick || '')) + '</div>' + esc(e.text || '') + '</div><div class="avatar sm" style="background:' + safeColor(S.profile.color) + '">' + esc(initial(S.profile.name)) + '</div></div>';
+      return '<div class="bubble-row right"><div class="bubble player"><div class="bubble-meta">' + esc(ch.name) + ' · 你 · T' + esc(String(e.tick || '')) + '</div>' + esc(e.text || '') + '</div><div class="avatar sm" style="background:' + safeColor(ch.color) + '">' + esc(initial(ch.name)) + '</div></div>';
     }
     if (e.kind === 'dice') {
       var extra = e.nat20 ? '掷出自然 20（顺势）：不仅成功，还能多要一个信息。' : e.nat1 ? '掷出自然 1（逆势）：失败，且留下一个把柄。' : '';
@@ -1342,71 +1535,44 @@
     return arr;
   }
 
-  function pageScene(worldId) {
-    var w = S.worlds[worldId];
-    if (!w) return '<div class="panel empty"><h3>没有找到这本书</h3><p class="muted">它可能已经被删除。</p><a class="btn primary" href="#/worlds">回到世界书广场</a></div>';
-    var sc = ensureScene(worldId);
-    ensureSceneStarted(w, sc);
-    var locs = locsOf(w);
-    var loc = locs.filter(function (l) { return l.id === sc.locId; })[0] || locs[0];
-    var ch = activeChar();
-    var mod = activeModule(sc);
-    var onMap = pluginOn(worldId, 'map');
-    var onSheet = pluginOn(worldId, 'sheet');
-    var onInv = pluginOn(worldId, 'inventory');
-    var onTime = pluginOn(worldId, 'timeline');
-    var onInput = pluginOn(worldId, 'worldinput');
-    var onArt = pluginOn(worldId, 'sceneart');
-
-    var tabs = ['现场'];
-    if (mod) tabs.push('模组');
-    tabs.push('记忆');
-    if (onTime) tabs.push('时间线');
-    if (onInv) tabs.push('物品');
-    if (onInput) tabs.push('设定');
-    var tab = S.ui.sceneTab;
-    if (tabs.indexOf(tab) < 0) tab = '现场';
-    var tabsHtml = '<div class="tabs">' + tabs.map(function (t) {
-      return '<button type="button" class="tab' + (t === tab ? ' active' : '') + '" data-act="scene-tab" data-tab="' + t + '">' + t + '</button>';
-    }).join('') + '</div>';
-
-    var body = '';
+  function sceneTabBody(conv, w, loc, ch, tab, onTime, onInv, onSheet) {
     if (tab === '现场') {
       var quick = quickSuggestions(w, loc).map(function (q) {
         return '<button type="button" class="btn" data-act="quick" data-text="' + esc(q) + '">' + esc(q) + '</button>';
       }).join('');
       var composer;
-      if (sc.downed) {
-        composer = '<div class="downed-box"><span>你倒下了。先休整一下，再继续这一回合。</span><button type="button" class="btn primary small" data-act="rest" data-id="' + esc(w.id) + '">休整（体质 +3）</button></div>';
+      if (conv.downed) {
+        composer = '<div class="downed-box"><span>你倒下了。先休整一下，再继续。</span><button type="button" class="btn primary small" data-act="rest" data-id="' + esc(conv.id) + '">休整（体质 +3）</button></div>';
       } else {
         composer = '<div class="composer"><textarea class="composer-input" id="action-input" rows="2" maxlength="500" placeholder="' + (BUSY ? '正在落笔，请稍候…' : '你要做什么？说，或者做。') + '"' + (BUSY ? ' disabled' : '') + '></textarea><button type="button" class="btn primary" id="btn-send"' + (BUSY ? ' disabled' : '') + '>' + (BUSY ? '落笔中…' : '执行 →') + '</button></div>';
       }
       var ribbon = '';
-      if (mod) {
-        var actText = mod.scenes[sc.act] || '';
-        ribbon = '<div class="module-ribbon"><div class="ribbon-copy"><span class="eyebrow">ACTIVE MODULE · 第 ' + esc(String((sc.act || 0) + 1)) + ' / ' + esc(String(mod.scenes.length || 1)) + ' 幕</span><b>《' + esc(mod.title) + '》</b>' + (actText ? '<span>' + esc(actText) + '</span>' : '') + '</div><button type="button" class="btn small" data-act="scene-tab" data-tab="模组">看模组 →</button></div>';
+      var script = convScript(conv);
+      if (script && script.scenes && script.scenes.length) {
+        var actText = scriptActiveLine(conv);
+        ribbon = '<div class="module-ribbon"><div class="ribbon-copy"><span class="eyebrow">SCRIPT · 第 ' + esc(String((conv.act || 0) + 1)) + ' / ' + esc(String(script.scenes.length || 1)) + ' 幕</span><b>《' + esc(script.title) + '》</b>' + (actText ? '<span>' + esc(actText) + '</span>' : '') + '</div><button type="button" class="btn small" data-act="scene-tab" data-tab="剧本">看剧本</button></div>';
       }
-      body = ribbon + '<div id="log" class="log">' + sc.log.map(logEntry).join('') + '</div>' +
-        (sc.downed ? '' : '<div class="quick-actions">' + quick + '</div>') + composer +
+      var mapHtml = '';
+      if (pluginOnConv(conv, 'map')) {
+        var opts = travelOptions(w, conv);
+        var tlist = opts.map(function (l) { return '<button type="button" class="btn" data-act="travel" data-id="' + esc(conv.id) + '" data-loc="' + esc(l.id) + '">' + esc(l.name) + '</button>'; }).join('');
+        if (!tlist) tlist = '<span class="hint">附近还没有被点亮的地点。先在四周看看，或直接说出地名前往。</span>';
+        mapHtml = '<details class="map-details"><summary>地图 / MAP · 已点亮 ' + locsOf(w).filter(function (l) { return isDiscovered(w, l.id); }).length + ' / ' + locsOf(w).length + ' 个地点</summary><div class="map-details-body">' + mapBlock(w, conv) + '<div class="travel-list">' + tlist + '</div><div class="hint">在下方输入「前往某地」或点这里，走完路径需要回合；未到时会停在途中的过渡地形。' + (conv.travel ? ' <b>当前行进：' + esc(conv.travel.name) + '（' + conv.travel.progress + '/' + conv.travel.total + '）。</b>' : '') + '</div></div></details>';
+      } else {
+        var opts2 = travelOptions(w, conv);
+        var tlist2 = opts2.map(function (l) { return '<button type="button" class="btn small" data-act="travel" data-id="' + esc(conv.id) + '" data-loc="' + esc(l.id) + '">前往' + esc(l.name) + '</button>'; }).join('');
+        mapHtml = '<div class="hint" style="margin-bottom:8px">地图插件已关闭；仍可移动：' + (tlist2 || '无') + '</div>';
+      }
+      return ribbon + mapHtml + '<div id="log" class="log">' + conv.log.map(function (e) { return logEntry(e, ch); }).join('') + '</div>' +
+        (conv.downed ? '' : '<div class="quick-actions">' + quick + '</div>') + composer +
         '<div class="composer-note">Enter 发送 · Shift+Enter 换行 · ' + (onlineReady() ? '在线叙事已接入（流式）' : '离线规则叙事；到「我」页填 API Key 可接入在线模型') + '</div>';
-    } else if (tab === '模组') {
-      var actList = (mod.scenes || []).map(function (a, i) {
-        return '<li class="act-row' + (i === (sc.act || 0) ? ' current' : '') + (i < (sc.act || 0) ? ' done' : '') + '"><span class="act-n">第 ' + (i + 1) + ' 幕</span><span class="act-t">' + esc(a) + '</span></li>';
-      }).join('');
-      var hookList = (mod.hooks || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
-      body = '<div class="memory-head"><span class="eyebrow">MODULE / 模组</span><span class="muted small">' + esc(mod.level) + ' · ' + esc(mod.players) + ' · ' + esc(mod.length) + '</span></div>' +
-        '<h3 class="module-inline-title">《' + esc(mod.title) + '》</h3>' +
-        (mod.pitch ? '<p class="module-pitch">' + esc(mod.pitch) + '</p>' : '') +
-        (actList ? '<ol class="act-list current-only">' + actList + '</ol>' : '<p class="muted">这个模组没有写三幕，会按自由沙盒推进。</p>') +
-        (hookList ? '<div class="module-hooks"><span class="act-k">钩子 / HOOKS</span><ul class="hook-list">' + hookList + '</ul></div>' : '') +
-        (mod.reward ? '<div class="module-reward"><span class="act-k">报酬 / REWARD</span><p>' + esc(mod.reward) + '</p></div>' : '') +
-        '<div class="btn-row"><button type="button" class="btn small" data-act="module-act" data-id="' + esc(w.id) + '" data-dir="-1">← 上一幕</button><button type="button" class="btn small primary" data-act="module-act" data-id="' + esc(w.id) + '" data-dir="1">下一幕 →</button><button type="button" class="btn small danger" data-act="drop-module" data-id="' + esc(w.id) + '">放下模组</button></div>' +
-        '<div class="hint">推进一幕会消耗一个回合，并写进系统记录与记忆。旁白下一回合会自动带上当前这一幕。</div>';
-    } else if (tab === '记忆') {
-      var allMems = (sc.memories || []).slice();
+    }
+    if (tab === '记忆') {
+      var allMems = (conv.memories || []).slice();
       var activeCount = allMems.filter(function (m) { return !m.archived; }).length;
       var archivedCount = allMems.length - activeCount;
-      var mems = allMems.filter(function (m) { return !m.archived; }).map(function (m) { return { m: m, score: memoryScore(sc, m) }; }).sort(function (a, b) { return b.score - a.score; });
+      var mems = allMems.filter(function (m) { return !m.archived; }).map(function (m) { return { m: m, score: memoryScore(conv, m) }; }).sort(function (a, b) { return b.score - a.score; });
+      var locs = locsOf(w);
       var memItems = mems.map(function (x) {
         var m = x.m;
         var locName = (locs.filter(function (l) { return l.id === m.locId; })[0] || {}).name || '';
@@ -1418,555 +1584,889 @@
         var mid = esc(String(m.id));
         return '<details class="mem-wb-item"><summary><span class="mem-wb-sum">' + (m.pinned ? '<span class="mem-flag">固定</span> ' : '') + (m.archived ? '<span class="mem-flag archived">已归档</span> ' : '') + 'T' + esc(String(m.tick || '')) + ' · ' + kindLabel(m.kind) + '</span></summary>' +
           '<textarea class="textarea mem-wb-text" id="mem-edit-' + mid + '" maxlength="400" rows="3">' + esc(m.text) + '</textarea>' +
-          '<div class="btn-row"><button type="button" class="btn small primary" data-act="mem-save" data-id="' + esc(w.id) + '" data-mem="' + mid + '">保存修改</button>' +
-          '<button type="button" class="btn small" data-act="mem-pin" data-id="' + esc(w.id) + '" data-mem="' + mid + '" data-on="' + (m.pinned ? '0' : '1') + '">' + (m.pinned ? '取消固定' : '固定') + '</button>' +
-          '<button type="button" class="btn small" data-act="mem-archive" data-id="' + esc(w.id) + '" data-mem="' + mid + '" data-on="' + (m.archived ? '0' : '1') + '">' + (m.archived ? '恢复' : '归档') + '</button></div></details>';
+          '<div class="btn-row"><button type="button" class="btn small primary" data-act="mem-save" data-id="' + esc(conv.id) + '" data-mem="' + mid + '">保存修改</button>' +
+          '<button type="button" class="btn small" data-act="mem-pin" data-id="' + esc(conv.id) + '" data-mem="' + mid + '" data-on="' + (m.pinned ? '0' : '1') + '">' + (m.pinned ? '取消固定' : '固定') + '</button>' +
+          '<button type="button" class="btn small" data-act="mem-archive" data-id="' + esc(conv.id) + '" data-mem="' + mid + '" data-on="' + (m.archived ? '0' : '1') + '">' + (m.archived ? '恢复' : '归档') + '</button></div></details>';
       }).join('');
       var workbench = '<div class="mem-wb"><div class="memory-head" style="margin-top:16px"><span class="eyebrow">MEMORY WORKBENCH / 记忆工作台</span><span class="muted small">共 ' + activeCount + ' 条 · 已归档 ' + archivedCount + ' 条</span></div>' +
         '<p class="muted small" style="margin:0 0 8px;line-height:1.7">固定：不再随时间衰减，也不会被门槛滤掉；归档：默认不进入检索，可随时恢复；改写只动正文，不改事件流水。</p>' +
         '<label class="mem-check"><input type="checkbox" id="mem-show-archived"' + (S.ui.memShowArchived ? ' checked' : '') + '> 显示已归档的记忆</label>' +
         (wbHtml ? '<div class="mem-wb-list">' + wbHtml + '</div>' : '<p class="muted">还没有记忆。在「现场」里做点什么，或换一个地点，它就会开始生长。</p>') + '</div>';
-      body = '<div class="memory-head"><span class="eyebrow">MEMORY TREE / 记忆树</span><span class="muted small">共 ' + activeCount + ' 条 · 被召回的旧事会变重，太久没提起的会变轻</span></div>' + (mems.length ? '<div class="memory-list">' + memItems + '</div>' : '<p class="muted">还没有可用的记忆。在「现场」里做点什么，或换一个地点，它就会开始生长。</p>') + workbench;
-    } else if (tab === '时间线') {
-      var entries = sc.log.slice().reverse();
+      return '<div class="memory-head"><span class="eyebrow">MEMORY TREE / 记忆树</span><span class="muted small">共 ' + activeCount + ' 条 · 被召回的旧事会变重，太久没提起的会变轻</span></div>' + (mems.length ? '<div class="memory-list">' + memItems + '</div>' : '<p class="muted">还没有可用的记忆。在「现场」里做点什么，它就会开始生长。</p>') + workbench;
+    }
+    if (tab === '时线') {
+      var entries = conv.log.slice().reverse();
       var tl = entries.map(function (e) {
         var text = '';
         if (e.kind === 'dice') text = 'd20=' + ((e.rolls && e.rolls.length > 1) ? e.rolls.join('/') + '（' + (e.mode === 'advantage' ? '取高' : '取低') + '）' : e.roll) + ' + ' + (e.modName || '') + ' ' + e.mod + ' = ' + e.total + ' / 难度 ' + e.dc + ' → ' + (e.ok ? '成功' : '失败');
         else text = e.text || (e.pending ? '正在落笔…' : '');
         return '<div class="tl-item"><div class="tl-k">T' + esc(String(e.tick || '')) + ' · ' + ({ narr: '旁白', player: '行动', dice: '判定', travel: '移动', system: '系统' }[e.kind] || '记录') + '</div><div class="tl-t">' + esc(text) + '</div></div>';
       }).join('');
-      body = '<div class="memory-head"><span class="eyebrow">TIMELINE / 时间线</span><span class="muted small">按回合倒序 · 共 ' + sc.log.length + ' 条</span></div>' + (entries.length ? '<div class="timeline">' + tl + '</div>' : '<p class="muted">还没有回合记录。</p>');
-    } else if (tab === '物品') {
-      var invHtml = (sc.inventory || []).map(function (it) {
-        return '<div class="inv-item"><div class="inv-main"><b>' + esc(it.name) + '</b>' + (it.note ? '<span>' + esc(it.note) + '</span>' : '') + '<em>T' + esc(String(it.tick || 0)) + '</em></div><button type="button" class="btn small" data-act="inv-remove" data-id="' + esc(w.id) + '" data-item="' + esc(it.id) + '">移除</button></div>';
-      }).join('');
-      body = '<div class="memory-head"><span class="eyebrow">INVENTORY / 物品栏</span><span class="muted small">共 ' + (sc.inventory || []).length + ' 件 · 跨地点保留</span></div>' +
-        '<div class="inline-form"><input class="input" id="inv-name" maxlength="40" placeholder="物品名，例如：生锈的钥匙"><input class="input" id="inv-note" maxlength="120" placeholder="一句话注记（可选）"><button type="button" class="btn primary" data-act="inv-add" data-id="' + esc(w.id) + '">记下</button></div>' +
-        (invHtml ? '<div class="inv-list">' + invHtml + '</div>' : '<p class="muted">物品栏是空的。捡到东西、收到信物、拿到钥匙，都可以记在这里；旁白也能看到它们。</p>');
-    } else {
-      var factsHtml = (w.facts || []).map(function (f, i) {
-        return '<div class="inv-item fact-item"><div class="inv-main"><b>' + esc(f) + '</b></div><button type="button" class="btn small" data-act="fact-remove" data-id="' + esc(w.id) + '" data-idx="' + i + '">移除</button></div>';
-      }).join('');
-      body = '<div class="memory-head"><span class="eyebrow">WORLD INPUT / 世界设定</span><span class="muted small">每一条都会作为事实进入后续旁白</span></div>' +
-        '<div class="inline-form"><input class="input" id="fact-text" maxlength="300" placeholder="往世界里投一条设定或事件，例如：灯塔只在退潮时亮"><button type="button" class="btn primary" data-act="fact-add" data-id="' + esc(w.id) + '">记下</button></div>' +
-        (factsHtml ? '<div class="inv-list fact-list">' + factsHtml + '</div>' : '<p class="muted">还没有额外设定。写下一条，下次旁白就会知道它。</p>');
+      return '<div class="memory-head"><span class="eyebrow">TIMELINE / 时线</span><span class="muted small">按回合倒序 · 共 ' + conv.log.length + ' 条</span></div>' + (entries.length ? '<div class="timeline">' + tl + '</div>' : '<p class="muted">还没有回合记录。</p>');
     }
+    if (tab === '物品') {
+      var invHtml = (conv.inventory || []).map(function (it) {
+        return '<div class="inv-item"><div class="inv-main"><b>' + esc(it.name) + '</b>' + (it.note ? '<span>' + esc(it.note) + '</span>' : '') + '<em>T' + esc(String(it.tick || 0)) + '</em></div><button type="button" class="btn small" data-act="inv-remove" data-id="' + esc(conv.id) + '" data-item="' + esc(it.id) + '">移除</button></div>';
+      }).join('');
+      return '<div class="memory-head"><span class="eyebrow">INVENTORY / 物品栏</span><span class="muted small">共 ' + (conv.inventory || []).length + ' 件 · 跨地点保留</span></div>' +
+        '<div class="inline-form"><input class="input" id="inv-name" maxlength="40" placeholder="物品名，例如：生锈的钥匙"><input class="input" id="inv-note" maxlength="120" placeholder="一句话注记（可选）"><button type="button" class="btn primary" data-act="inv-add" data-id="' + esc(conv.id) + '">记下</button></div>' +
+        (invHtml ? '<div class="inv-list">' + invHtml + '</div>' : '<p class="muted">物品栏是空的。捡到东西、收到信物、拿到钥匙，都可以记在这里；旁白也能看到它们。</p>');
+    }
+    if (tab === '剧本') {
+      var cs = convScripts(conv);
+      if (!cs.main && !cs.extra.length) {
+        return '<div class="memory-head"><span class="eyebrow">SCRIPTS / 剧本</span></div><p class="muted">本场没有启用剧本，旁白会按世界书自由回应。想带剧本，回对话页新建一场，或去世界书详情右栏写一个。</p><a class="btn primary" href="#/dialogue">回对话页新建</a>';
+      }
+      var s = cs.main || cs.extra[0];
+      var perms = s.permissions || {};
+      var actList = (s.scenes || []).map(function (a, i) {
+        return '<li class="act-row' + (i === (conv.act || 0) ? ' current' : '') + (i < (conv.act || 0) ? ' done' : '') + '"><span class="act-n">第 ' + (i + 1) + ' 幕</span><span class="act-t">' + esc(a) + '</span></li>';
+      }).join('');
+      var hookList = (s.hooks || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
+      var extras = cs.extra.map(function (x) { return '<div class="hint">额外 DLC 剧本：《' + esc(x.title) + '》——' + esc(brief(x.pitch, 80)) + '</div>'; }).join('');
+      return '<div class="memory-head"><span class="eyebrow">SCRIPT / 当前剧本</span><span class="muted small">' + esc(s.level) + ' · ' + esc(s.players) + ' · ' + esc(s.length) + '</span></div>' +
+        '<h3 class="module-inline-title">《' + esc(s.title) + '》</h3>' +
+        (s.pitch ? '<p class="module-pitch">' + esc(s.pitch) + '</p>' : '') +
+        (actList ? '<ol class="act-list current-only">' + actList + '</ol>' : '<p class="muted">这个剧本没有写三幕，会按自由沙盒推进。</p>') +
+        (hookList ? '<div class="module-hooks"><span class="act-k">钩子 / HOOKS</span><ul class="hook-list">' + hookList + '</ul></div>' : '') +
+        (s.reward ? '<div class="module-reward"><span class="act-k">报酬 / REWARD</span><p>' + esc(s.reward) + '</p></div>' : '') +
+        '<div class="hint" style="margin-top:8px">权限：' + esc(scriptPermText(s)) + '</div>' + extras +
+        '<div class="hint">每一幕会随停留回合与抵达地点自动推进；旁白会带上当前这一幕。</div>';
+    }
+    /* 设定 */
+    var pluginsHtml = PLUGINS.map(function (p) {
+      var on = pluginOnConv(conv, p.id);
+      return '<div class="plugin-row" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed rgba(176,138,79,.25)">' +
+        '<div style="flex:1"><b>' + p.icon + ' ' + esc(p.name) + '</b><div class="hint" style="margin-top:2px">' + esc(p.desc) + '</div></div>' +
+        '<label class="choice" style="flex:0 0 auto"><input type="checkbox" data-act="plugin-toggle" data-id="' + esc(conv.id) + '" data-pid="' + esc(p.id) + '"' + (on ? ' checked' : '') + '> ' + (on ? '启用' : '关闭') + '</label></div>';
+    }).join('');
+    var facts = (conv.facts || []).map(function (f, i) {
+      return '<div class="inv-item"><div class="inv-main"><b>' + esc(f) + '</b></div><button type="button" class="btn small" data-act="fact-remove" data-id="' + esc(conv.id) + '" data-idx="' + i + '">移除</button></div>';
+    }).join('');
+    var wfacts = (w.facts || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('');
+    return '<div class="memory-head"><span class="eyebrow">SCENE SETTINGS / 设定</span><span class="muted small">' + esc(w.name) + '</span></div>' +
+      '<div class="hint" style="margin-bottom:8px">这些插件只影响本场对话；世界书详情里的插件是这本书所有新对话的默认值。</div>' +
+      '<div class="plugin-list" style="margin-bottom:14px">' + pluginsHtml + '</div>' +
+      '<div class="section-title" style="margin-bottom:6px">WORLD INPUT / 世界设定</div>' +
+      '<div class="inline-form"><input class="input" id="fact-text" maxlength="300" placeholder="往世界里投一条设定或事件，例如：灯塔只在退潮时亮"><button type="button" class="btn primary" data-act="fact-add" data-id="' + esc(conv.id) + '">记下</button></div>' +
+      (facts ? '<div class="inv-list">' + facts + '</div>' : '<p class="muted">还没有额外设定。写下一条，下次旁白就会知道它。</p>') +
+      (wfacts ? '<div class="hint" style="margin-top:8px">世界书自带设定：</div><ul class="hook-list">' + wfacts + '</ul>' : '') +
+      '<div class="divider"></div>' +
+      '<div class="hint">当前时间：' + esc(timeLabel(conv)) + '（时间插件' + (pluginOnConv(conv, 'time') ? '已启用' : '已关闭') + '）</div>' +
+      '<div class="hint">当前视角：' + esc(povName(conv.pov)) + ' · 角色：' + esc(ch.name) + '</div>' +
+      '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn small" data-act="rest" data-id="' + esc(conv.id) + '">休整一阵</button><button type="button" class="btn small danger" data-act="del-conv" data-id="' + esc(conv.id) + '">删除这場对话</button></div>';
+  }
+
+  function pageScene(convId) {
+    var conv = S.conversations[convId];
+    if (!conv) return '<div class="panel empty"><h3>没有找到这场对话</h3><p class="muted">它可能已经被删除了。</p><a class="btn primary" href="#/dialogue">回到对话列表 →</a></div>';
+    var w = composeWorld(conv);
+    if (!w) return '<div class="panel empty"><h3>这场对话的世界书不见了</h3><p class="muted">主世界书可能已被删除。</p><a class="btn primary" href="#/dialogue">回到对话列表 →</a></div>';
+    ensureConvStarted(conv, w);
+    syncDiscovery(conv, w);
+    save();
+    var locs = locsOf(w);
+    var loc = locById(w, conv.locId) || locs[0];
+    if (loc.id !== conv.locId) conv.locId = loc.id;
+    var ch = charForConv(conv);
+    var onMap = pluginOnConv(conv, 'map');
+    var onSheet = pluginOnConv(conv, 'sheet');
+    var onInv = pluginOnConv(conv, 'inventory');
+    var onTime = pluginOnConv(conv, 'timeline');
+    var onInput = pluginOnConv(conv, 'worldinput');
+    var onArt = pluginOnConv(conv, 'sceneart');
+    var onClock = pluginOnConv(conv, 'time');
+    var script = convScript(conv);
+
+    var tabs = ['现场'];
+    tabs.push('记忆');
+    if (onTime) tabs.push('时线');
+    if (onInv) tabs.push('物品');
+    if (script) tabs.push('剧本');
+    tabs.push('设定');
+    var tab = S.ui.sceneTab;
+    if (tabs.indexOf(tab) < 0) tab = '现场';
+    var tabsHtml = '<div class="tabs">' + tabs.map(function (t) { return '<button type="button" class="tab' + (t === tab ? ' active' : '') + '" data-act="scene-tab" data-tab="' + t + '">' + t + '</button>'; }).join('') + '</div>';
+    var body = sceneTabBody(conv, w, loc, ch, tab, onTime, onInv, onSheet);
 
     var leftChar = '';
     if (onSheet) {
-      leftChar = '<div class="panel char-panel"><div class="head"><span class="avatar big" style="background:' + safeColor(ch.color) + '">' + esc(initial(ch.name)) + '</span><div class="name">' + esc(ch.name) + '</div><div class="sub">' + esc(ch.role || '无籍旅人') + ' · ' + esc(w.name) + ' / 现场</div></div>' + statBars(sc.stats.body, sc.stats.sanity, sc.stats.fame) + (ch.desc ? '<p class="quote">「' + esc(ch.desc) + '」</p>' : '') + '</div>';
+      leftChar = '<div class="panel char-panel"><div class="head"><span class="avatar big" style="background:' + safeColor(ch.color) + '">' + esc(initial(ch.name)) + '</span><div class="name">' + esc(ch.name) + '</div><div class="sub">' + esc(ch.role || '无籍旅人') + ' · ' + esc(w.name) + ' / 现场</div></div>' + statBars(conv.stats.body, conv.stats.sanity, conv.stats.fame) + (ch.gear ? '<p class="quote">装备：' + esc(ch.gear) + '</p>' : '') + (ch.desc ? '<p class="quote">「' + esc(ch.desc) + '」</p>' : '') + '<button type="button" class="btn small" style="width:100%;margin-top:8px" data-act="rest" data-id="' + esc(conv.id) + '">休整一阵</button></div>';
+    } else {
+      leftChar = '<div class="panel panel-pad"><div class="hint">角色面板插件已关闭，属性仍会在后台记录。</div></div>';
     }
-    var travel = locs.map(function (l) {
-      var cur = l.id === loc.id;
-      return '<button type="button" class="btn' + (cur ? ' current' : '') + '" data-act="travel" data-id="' + esc(w.id) + '" data-loc="' + esc(l.id) + '">' + esc(l.name) + '</button>';
-    }).join('');
-    var mapBlock = onMap
-      ? '<div class="panel panel-pad map-mini"><h4>地图 / MAP</h4>' + mapViewHtml(w, loc.id) + '<div class="travel-list">' + travel + '</div></div>'
-      : '<div class="panel panel-pad map-mini"><h4>移动 / TRAVEL</h4><div class="travel-list">' + travel + '</div><div class="hint">地图插件已关闭，仍可以移动。</div></div>';
     var invMini = '';
-    if (onInv && (sc.inventory || []).length) {
-      invMini = '<div class="panel panel-pad inv-mini"><h4>随身物品 / ' + sc.inventory.length + '</h4>' + sc.inventory.slice(-6).map(function (it) { return '<div class="inv-mini-row"><b>' + esc(it.name) + '</b>' + (it.note ? '<span>' + esc(it.note) + '</span>' : '') + '</div>'; }).join('') + '</div>';
+    if (onInv && (conv.inventory || []).length) {
+      invMini = '<div class="panel panel-pad inv-mini"><h4>随身物品 / ' + conv.inventory.length + '</h4>' + conv.inventory.slice(-6).map(function (it) { return '<div class="inv-mini-row"><b>' + esc(it.name) + '</b>' + (it.note ? '<span>' + esc(it.note) + '</span>' : '') + '</div>'; }).join('') + '</div>';
     }
-
-    var chips = ['<span class="chip dark">第 ' + esc(String(sc.tick || 1)) + ' 回合</span>'];
-    if (mod) chips.push('<span class="chip dark">模组《' + esc(mod.title) + '》· 第 ' + esc(String((sc.act || 0) + 1)) + ' 幕</span>');
-    chips.push('<span class="chip dark">SPACE ' + esc(w.id + '/' + loc.id) + '</span><span class="chip dark">视角 · 跑团视角</span>');
-    var banner = '<section class="banner scene-banner" style="background-image:url(\'' + esc(coverFor(w)) + '\')"><div class="banner-actions"><a class="btn" href="#/world/' + enc(w.id) + '">← 世界书</a></div><div class="eyebrow">' + esc(w.name) + ' · 第 ' + esc(String(sc.tick || 1)) + ' 回合</div><h2>' + esc(loc.name) + '</h2><div class="sub">' + esc(loc.desc || '') + (loc.hook ? ' ' + esc(loc.hook) + '。' : '') + '</div><div class="chips">' + chips.join('') + '</div>' + (onSheet ? '<div class="stats-banner"><span class="chip dark">体质 ' + sc.stats.body + '/10</span><span class="chip dark">理智 ' + sc.stats.sanity + '/10</span><span class="chip dark">声望 ' + sc.stats.fame + '/10</span></div>' : '') + '</section>';
-
-    return banner + '<div class="scene-grid' + (onArt ? ' scene-art' : '') + '"><aside class="scene-left">' + leftChar + mapBlock + invMini + '</aside><div class="scene-main"><div class="panel log-panel">' + tabsHtml + body + '</div></div></div>';
+    var chips = ['<span class="chip dark">第 ' + esc(String(conv.tick || 1)) + ' 回合</span>'];
+    if (onClock) chips.push('<span class="chip dark">' + esc(timeLabel(conv)) + '</span>');
+    (conv.dlcIds || []).forEach(function (id) { if (S.worlds[id]) chips.push('<span class="chip dark">DLC: ' + esc(S.worlds[id].name) + '</span>'); });
+    if (script) chips.push('<span class="chip dark">剧本: ' + esc(script.title) + '</span>');
+    chips.push('<span class="chip dark">在场: ' + esc(ch.name) + '</span>');
+    chips.push('<span class="chip dark">视角 · ' + esc(povName(conv.pov)) + '</span>');
+    chips.push('<span class="chip dark">SPACE ' + esc(conv.id + '/' + loc.id) + '</span>');
+    var banner = '<section class="banner scene-banner" style="background-image:url(' + esc(coverFor(w)) + ')">' +
+      '<div class="banner-actions"><a class="btn" href="#/dialogue">← 对话列表</a></div>' +
+      '<div class="eyebrow">' + esc(w.name) + ' · 第 ' + esc(String(conv.tick || 1)) + ' 回合' + (script ? ' · 《' + esc(script.title) + '》' : '') + '</div>' +
+      '<h2>' + esc(loc.name) + '</h2>' +
+      '<div class="sub">' + esc(loc.desc || '') + (loc.hook ? ' ' + esc(loc.hook) + '。' : '') + '</div>' +
+      '<div class="chips">' + chips.join('') + '</div>' +
+      (onSheet ? '<div class="stats-banner"><span class="chip dark">体质 ' + conv.stats.body + '/10</span><span class="chip dark">理智 ' + conv.stats.sanity + '/10</span><span class="chip dark">声望 ' + conv.stats.fame + '/10</span></div>' : '') +
+      '</section>';
+    return banner + '<div class="scene-grid' + (onArt ? ' scene-art' : '') + '"><aside class="scene-left">' + leftChar + invMini + '</aside><div class="scene-main"><div class="panel log-panel">' + tabsHtml + body + '</div></div></div>';
   }
 
-  /* ---------- 页面：模组 ---------- */
-  function pageMods() {
-    var worlds = worldList();
-    if (!worlds.length) {
-      return '<div class="panel empty"><div class="eyebrow">MODULE PLAZA / 模组</div><h3>模组要挂在世界书上。</h3><p class="muted" style="margin:0;max-width:640px">先写一本世界书，再来给它搭一段三幕主线。模组是一段搭好骨架的戏：动机、三幕、报酬都写好了，选中后挂在场景里，可以照着推，也可以中途放下。</p><div class="btn-row"><a class="btn primary" href="#/create">先写一本世界书 →</a></div></div>';
+  function syncDiscovery(conv, w) {
+    if (!w || !w.map || !w.map.discovered) return;
+    var disc = w.map.discovered;
+    var base = S.worlds[conv.worldId];
+    if (base) {
+      if (!base.map || base.map.mode !== 'vector') { /* 文本/图片地图保持原样，但仍记录点亮 */ if (!base.map) base.map = { mode: 'vector', layers: [], discovered: [] }; if (!base.map.discovered) base.map.discovered = []; }
+      if (base.map && base.map.discovered) disc.forEach(function (id) { if (base.map.discovered.indexOf(id) < 0) base.map.discovered.push(id); });
     }
-    var filt = S.ui.modWorld; if (!S.worlds[filt]) filt = worlds[0].id;
-    var w = S.worlds[filt];
-    var mods = modulesFor(filt);
-    var opts = worlds.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === filt ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
-    var cards = mods.map(function (m) {
-      var acts = (m.scenes || []).length ? '<div class="module-acts"><span class="act-k">三幕 / ACTS</span><ol class="act-list">' + m.scenes.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ol></div>' : '';
-      var hooks = (m.hooks || []).length ? '<div class="module-hooks"><span class="act-k">钩子 / HOOKS</span><ul class="hook-list">' + m.hooks.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ul></div>' : '';
-      var reward = m.reward ? '<div class="module-reward"><span class="act-k">报酬 / REWARD</span><p>' + esc(m.reward) + '</p></div>' : '';
-      return '<article class="panel module-card"><div class="module-kicker">MODULE / ' + esc(String(m.id).toUpperCase()) + ' · ' + esc(w.name) + '</div><div class="module-title-row"><h3>' + esc(m.title) + '</h3><span class="chip">' + esc(m.level) + ' · ' + esc(m.players) + ' · ' + esc(m.length) + '</span></div><p class="module-pitch">' + esc(m.pitch || '（还没有写梗概）') + '</p>' + acts + hooks + reward + '<div class="module-meta">作者：' + esc(m.author || '旅人') + '</div><div class="btn-row"><button type="button" class="btn primary" data-act="start-module" data-id="' + esc(m.id) + '">以这个模组开局 →</button><button type="button" class="btn small danger" data-act="delete-module" data-id="' + esc(m.id) + '">删除模组</button></div></article>';
-    }).join('');
-    var empty = '<div class="panel empty"><div class="eyebrow">NO MODULE YET / 还没有模组</div><h3>给《' + esc(w.name) + '》搭一段三幕主线。</h3><p class="muted" style="margin:0;max-width:640px">模组只写「这一段戏怎么走」：动机、三幕、钩子与报酬；世界本身仍然由世界书负责。写好之后可以选世界书里的地点开局，三幕会跟着回合推进。</p><div class="btn-row"><a class="btn primary" href="#/create/module/' + enc(filt) + '">＋ 写一个模组 →</a></div></div>';
-    return '<div class="section-head" style="margin-top:0"><div class="left"><span class="kicker-row"><span class="eyebrow">MODULE PLAZA / 模组</span></span></div><a class="btn primary" href="#/create/module/' + enc(filt) + '">＋ 发布模组</a></div>' +
-      '<p class="muted" style="margin:0 0 12px;max-width:820px">模组是一段搭好骨架的戏：动机、三幕、报酬都写好了。选中后挂在场景里，DM 会顺着三幕推；你可以照着走，也可以中途放下。模组依附于某本世界书，不会混进书里。</p>' +
-      '<div class="filter-row"><label for="mod-world">当前世界</label><select class="select" id="mod-world">' + opts + '</select></div>' +
-      (mods.length ? '<div class="module-list">' + cards + '</div>' : empty);
-  }
-
-  function wireMods() {
-    var sel = $('#mod-world');
-    if (sel) sel.addEventListener('change', function () { S.ui.modWorld = sel.value; save(); render(); });
-  }
-
-  /* ---------- 页面：插件 ---------- */
-  function pagePlugins() {
-    var worlds = worldList();
-    if (!worlds.length) {
-      return '<div class="panel empty"><div class="eyebrow">PLUGIN PLAZA / 插件</div><h3>插件按世界书开关。</h3><p class="muted" style="margin:0;max-width:640px">世界书还没有，暂时没有可挂插件的地方。先写一本世界书，再回来按书打开或关掉七项功能。</p><div class="btn-row"><a class="btn primary" href="#/create">先写一本世界书 →</a></div></div>';
-    }
-    var filt = S.ui.plugWorld; if (!S.worlds[filt]) filt = worlds[0].id;
-    var pm = pluginsFor(filt);
-    var opts = worlds.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === filt ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
-    var cards = PLUGINS.map(function (p) {
-      var on = pm[p.id] !== false;
-      return '<article class="panel plugin-card"><div class="plugin-icon">' + p.icon + '</div><div class="plugin-body"><div class="plugin-name">' + esc(p.name) + '</div><p class="plugin-desc">' + esc(p.desc) + '</p></div><button type="button" class="toggle ' + (on ? 'on' : 'off') + '" data-act="plugin-toggle" data-id="' + esc(filt) + '" data-plugin="' + esc(p.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"><i></i><span>' + (on ? '已启用' : '未启用') + '</span></button></article>';
-    }).join('');
-    return '<div class="section-head" style="margin-top:0"><div class="left"><span class="kicker-row"><span class="eyebrow">PLUGIN PLAZA / 插件</span></span></div><span class="muted small">' + PLUGINS.length + ' 项 · 开关只存本机</span></div>' +
-      '<p class="muted" style="margin:0 0 12px;max-width:820px">插件是提示词型的世界功能，开关按世界书保存，不执行外部代码。关掉某一项，对应的面板、标签或提示词规则就不会在场景里出现；需要时随时回来打开。</p>' +
-      '<div class="filter-row"><label for="plug-world">当前世界</label><select class="select" id="plug-world">' + opts + '</select></div>' +
-      '<div class="plugin-grid">' + cards + '</div>' +
-      '<div class="panel panel-pad" style="margin-top:14px"><div class="kicker-row"><span class="eyebrow">当前组合 / ENABLED</span></div><div class="chips">' + (PLUGINS.filter(function (p) { return pm[p.id] !== false; }).map(function (p) { return '<span class="chip">' + p.icon + ' ' + esc(p.name) + '</span>'; }).join('') || '<span class="muted small">七项全部关闭：场景回到最朴素的命令行。</span>') + '</div></div>';
-  }
-
-  function wirePlugins() {
-    var sel = $('#plug-world');
-    if (sel) sel.addEventListener('change', function () { S.ui.plugWorld = sel.value; save(); render(); });
-  }
-
-  /* ---------- 页面：创作模组 ---------- */
-  function pageCreateModule(presetWorld) {
-    var worlds = worldList();
-    if (!worlds.length) {
-      return '<div class="panel empty"><div class="eyebrow">MODULE STUDIO / 创作模组</div><h3>先有世界，再写模组。</h3><p class="muted" style="margin:0;max-width:640px">模组需要挂在一本世界书下面。先写完世界书，再回来写这段三幕主线。</p><div class="btn-row"><a class="btn primary" href="#/create">写一本世界书 →</a><a class="btn" href="#/mods">看模组广场</a></div></div>';
-    }
-    var wid = (presetWorld && S.worlds[presetWorld]) ? presetWorld : worlds[0].id;
-    var opts = worlds.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === wid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
-    return '<div class="panel intro-row"><div><div class="kicker-row"><span class="eyebrow">MODULE STUDIO / 创作模组</span></div><h2>写一段能开局的三幕主线</h2><p class="muted" style="margin:6px 0 0">模组只写这一段戏：动机、三幕、钩子与报酬。它挂在世界书下面，开局后会和当前回合一起记进时间线；世界本身仍由世界书负责。</p><div class="btn-row" style="margin-top:10px"><a class="btn small" href="#/mods">← 模组广场</a><a class="btn small" href="#/create">写世界书</a></div></div><img src="art/module.jpg" alt="模组插画"></div>' +
-      '<div class="panel"><form id="moduleForm" autocomplete="off">' +
-      '<div class="form-grid-2"><div class="field"><label class="label" for="m-title">模组名 <span class="req">必填</span></label><input class="input" id="m-title" maxlength="40" placeholder="例如：雾港的第七盏灯"></div><div class="field"><label class="label" for="m-world">挂哪本世界书</label><select class="select" id="m-world">' + opts + '</select></div></div>' +
-      '<div class="form-grid-3"><div class="field"><label class="label" for="m-level">等级</label><input class="input" id="m-level" maxlength="24" value="1–3 级"></div><div class="field"><label class="label" for="m-players">人数</label><input class="input" id="m-players" maxlength="24" value="1–4 人"></div><div class="field"><label class="label" for="m-length">时长</label><input class="input" id="m-length" maxlength="24" value="3 次聚会"></div></div>' +
-      '<div class="field"><label class="label" for="m-pitch">一句话梗概 <span class="opt">可选</span></label><textarea class="textarea" id="m-pitch" maxlength="600" placeholder="玩家会被卷进什么麻烦？谁在争什么，代价是什么？"></textarea><div class="hint">最多 600 字。开局后这段梗概会写进第一幕的记忆。</div></div>' +
-      '<div class="field"><label class="label" for="m-scenes">三幕 <span class="opt">可选</span></label><textarea class="textarea" id="m-scenes" placeholder="每行一幕，最多 6 幕，例如：&#10;旧码头：守夜人拦路，先弄清他是在守灯，还是在守别的东西&#10;灯塔广场：雾里有人先开了枪&#10;王座厅：点亮一盏灯，代价是一个许诺"></textarea><div class="hint">每行一幕，最多 6 行。每行会去掉开头的「第X幕：」，把竖线换成冒号。</div></div>' +
-      '<div class="field"><label class="label" for="m-hooks">钩子 <span class="opt">可选</span></label><textarea class="textarea" id="m-hooks" placeholder="每行一条，最多 6 条，例如：&#10;守夜人请你查灯油账：每一笔都在减少&#10;教会想在广场公开烧一个「渎神者」"></textarea></div>' +
-      '<div class="field"><label class="label" for="m-reward">报酬 <span class="opt">可选</span></label><input class="input" id="m-reward" maxlength="120" placeholder="玩家走完三幕后会得到什么"></div>' +
-      '<div class="btn-row"><button type="submit" class="btn primary big">发布模组 →</button><button type="button" class="btn" id="btn-module-example">用示例填表单</button></div><div class="err" id="module-err"></div></form></div>';
-  }
-
-  function parseModuleLines(text, max) {
-    var arr = String(text || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
-    arr = arr.map(function (x) { return x.replace(/^第[一二三四五六七八九十0-9]+幕\s*[：:]\s*/, '').replace(/\s*\|\s*/g, '：').slice(0, 200); }).filter(Boolean);
-    return arr.slice(0, max || 6);
-  }
-
-  function wireModuleCreate() {
-    var form = $('#moduleForm'); if (!form) return;
-    var ex = $('#btn-module-example');
-    if (ex) ex.addEventListener('click', function () {
-      var set = function (id, val) { var el = $(id); if (el) el.value = val; };
-      set('#m-title', MODULE_EXAMPLE.title);
-      set('#m-level', MODULE_EXAMPLE.level);
-      set('#m-players', MODULE_EXAMPLE.players);
-      set('#m-length', MODULE_EXAMPLE.length);
-      set('#m-pitch', MODULE_EXAMPLE.pitch);
-      set('#m-scenes', MODULE_EXAMPLE.scenes.join('\n'));
-      set('#m-hooks', MODULE_EXAMPLE.hooks.join('\n'));
-      set('#m-reward', MODULE_EXAMPLE.reward);
-      toast('已填入示例「雾港的第七盏灯」，可以改字后再发布。');
+    (conv.dlcIds || []).forEach(function (did) {
+      var d = S.worlds[did]; if (!d || !d.map) return;
+      if (d.map.mode === 'vector') { if (!d.map.discovered) d.map.discovered = []; disc.forEach(function (id) { if (d.map.discovered.indexOf(id) < 0) d.map.discovered.push(id); }); }
     });
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var title = String(($('#m-title') || {}).value || '').trim().slice(0, 40);
-      var worldId = String(($('#m-world') || {}).value || '');
-      var err = $('#module-err');
-      if (!title) { if (err) err.textContent = '模组名不能为空。'; return; }
-      if (!S.worlds[worldId]) { if (err) err.textContent = '请选择要挂靠的世界书。'; return; }
-      if (err) err.textContent = '';
-      var m = {
-        id: uid('mod'), worldId: worldId, title: title,
-        level: String(($('#m-level') || {}).value || '').trim().slice(0, 24) || '1–3 级',
-        players: String(($('#m-players') || {}).value || '').trim().slice(0, 24) || '1–4 人',
-        length: String(($('#m-length') || {}).value || '').trim().slice(0, 24) || '3 次聚会',
-        pitch: String(($('#m-pitch') || {}).value || '').trim().slice(0, 600),
-        scenes: parseModuleLines(($('#m-scenes') || {}).value, 6),
-        hooks: parseModuleLines(($('#m-hooks') || {}).value, 6),
-        reward: String(($('#m-reward') || {}).value || '').trim().slice(0, 120),
-        author: S.profile.name || '旅人', createdAt: now()
-      };
-      S.modules.push(m);
-      S.ui.modWorld = worldId;
-      save();
-      toast('已发布模组「' + m.title + '」');
-      go('#/mods');
+    locsOf(w).forEach(function (l) { if (w.map.discovered.indexOf(l.id) >= 0) { return; } });
+  }
+
+
+  /* ---------- 角色页：单框拆分 + 角色库 ---------- */
+  function charDraftForm(d) {
+    return '<form id="char-form" class="panel panel-pad" style="margin-top:14px">' +
+      '<div class="section-title" style="margin-bottom:10px">PREVIEW / 角色草稿 · 可修改后保存</div>' +
+      '<div class="form-grid-2"><div class="field"><label class="label">姓名</label><input class="input" name="name" value="' + esc(d.name || '') + '"></div>' +
+      '<div class="field"><label class="label">身份</label><input class="input" name="role" value="' + esc(d.role || '') + '"></div></div>' +
+      '<div class="field"><label class="label">简介</label><textarea class="textarea short" name="desc">' + esc(d.desc || '') + '</textarea></div>' +
+      '<div class="form-grid-2"><div class="field"><label class="label">装备</label><input class="input" name="gear" value="' + esc(d.gear || '') + '"></div>' +
+      '<div class="field"><label class="label">口头禅</label><input class="input" name="quote" value="' + esc(d.quote || '') + '"></div></div>' +
+      '<div class="stat-inputs"><div class="stat-input"><label>体质</label><input class="input" type="number" min="1" max="10" name="body" value="' + d.body + '"></div><div class="stat-input"><label>理智</label><input class="input" type="number" min="1" max="10" name="sanity" value="' + d.sanity + '"></div><div class="stat-input"><label>声望</label><input class="input" type="number" min="1" max="10" name="fame" value="' + d.fame + '"></div></div>' +
+      '<div class="field" style="margin-top:12px"><label class="label">名字颜色</label><select class="select" name="color">' + COLORS.map(function (c) { return '<option value="' + c.value + '"' + (safeColor(d.color) === c.value ? ' selected' : '') + '>' + c.name + '</option>'; }).join('') + '</select></div>' +
+      '<div class="btn-row"><button type="submit" class="btn primary">保存这张角色卡</button><button type="button" class="btn" data-act="draft-cancel">放弃草稿</button></div></form>';
+  }
+
+  function pageChars() {
+    var html = '<div class="section-head"><div class="left"><span class="section-title">CHARACTERS / 角色库</span><h2>做一张能走进世界的角色卡</h2></div></div>';
+    html += '<div class="hint" style="margin-bottom:12px">写一段话就行：姓名、身份、三属性（体质 / 理智 / 声望，各 1–10）、装备与一句口头禅。夜航会先拆成草稿，过目改完再保存；没有 API Key 也能用本地规则拆。</div>';
+    html += '<div class="panel panel-pad"><div class="field"><label class="label">一句话写一个角色</label><textarea class="textarea" id="char-text" maxlength="2000" placeholder="例如：赛拉，旧码头的守夜人，体质 7、理智 8、声望 4。随身带一盏生锈的提灯和半张潮汐表。口头禅：「灯还亮着，就说明有人没回来。」"></textarea></div><button type="button" class="btn primary" id="char-split">拆成草稿 →</button></div>';
+    if (DRAFT && DRAFT.kind === 'char') html += charDraftForm(DRAFT);
+    html += '<div class="section-head"><div class="left"><span class="section-title">ROSTER / 已保存角色</span><span>' + S.chars.length + ' 张</span></div></div>';
+    if (!S.chars.length) html += '<div class="empty panel"><h3>还没有角色卡</h3><p>不建卡也能用默认的「旅人」进场；建一张，三属性与装备会带进每一场选了 TA 的对话。</p></div>';
+    else html += '<div class="char-list">' + S.chars.map(function (c) {
+      var active = S.currentCharId === c.id;
+      return '<article class="panel char-card" style="margin-bottom:10px"><div class="char-top"><span class="avatar" style="background:' + safeColor(c.color) + '">' + esc(initial(c.name)) + '</span><div><div class="char-name">' + esc(c.name) + (active ? ' <span class="chip coral">当前角色</span>' : '') + '</div><div class="char-role">' + esc(c.role) + ' · 体质 ' + c.body + ' / 理智 ' + c.sanity + ' / 声望 ' + c.fame + '</div></div></div>' +
+        (c.desc ? '<p class="char-quote">' + esc(c.desc) + '</p>' : '') + (c.gear ? '<div class="hint">装备：' + esc(c.gear) + '</div>' : '') +
+        '<div class="char-actions"><button type="button" class="btn small' + (active ? '' : ' primary') + '" data-act="set-char" data-id="' + esc(c.id) + '">' + (active ? '已是当前角色' : '设为当前角色') + '</button><button type="button" class="btn small danger" data-act="del-char" data-id="' + esc(c.id) + '">删除</button></div></article>';
+    }).join('') + '</div>';
+    return html;
+  }
+
+  /* ---------- 创作页：四类内容、单框拆字段 ---------- */
+  function worldDraftForm(d, kind) {
+    var locLines = (d.locations || []).map(function (l) { return l.name + '|' + (l.desc || '') + '|' + (l.hook || ''); }).join('\n');
+    return '<form id="world-form" class="panel panel-pad" style="margin-top:14px">' +
+      '<div class="section-title" style="margin-bottom:10px">PREVIEW / ' + (kind === 'dlc' ? 'DLC 世界书草稿' : '世界书草稿') + ' · 可修改后保存</div>' +
+      '<div class="field"><label class="label">' + (kind === 'dlc' ? 'DLC 名称' : '世界书名称') + ' <span class="req">必填</span></label><input class="input" name="name" value="' + esc(d.name || '') + '"></div>' +
+      '<div class="field"><label class="label">背景</label><textarea class="textarea tall" name="background">' + esc(d.background || '') + '</textarea></div>' +
+      '<div class="field"><label class="label">规矩（魔法浓度 / 法则 / 禁忌，每行一条）<span class="opt">可选</span></label><textarea class="textarea" name="rules">' + esc(d.rules || '') + '</textarea></div>' +
+      '<div class="field"><label class="label">地点（每行：名称|描述|钩子）<span class="opt">可选</span></label><textarea class="textarea" name="locations" placeholder="旧码头|木桩上挂着一排生锈的灯|守夜人说，昨晚有人从水里爬上来">' + esc(locLines) + '</textarea></div>' +
+      '<div class="field"><label class="label">传说（每行一条）<span class="opt">可选</span></label><textarea class="textarea short" name="legends">' + esc((d.legends || []).join('\n')) + '</textarea></div>' +
+      '<div class="btn-row"><button type="submit" class="btn primary">' + (kind === 'dlc' ? '保存这本 DLC 世界书' : '保存并发布世界书') + '</button><button type="button" class="btn" data-act="draft-cancel">返回更改</button></div></form>';
+  }
+
+  function scriptDraftForm(d) {
+    return '<form id="script-form" class="panel panel-pad" style="margin-top:14px">' +
+      '<div class="section-title" style="margin-bottom:10px">PREVIEW / 剧本草稿 · 可修改后保存</div>' +
+      '<div class="field"><label class="label">剧本名 <span class="req">必填</span></label><input class="input" name="title" value="' + esc(d.title || '') + '"></div>' +
+      '<div class="form-grid-3"><div class="field"><label class="label">等级</label><input class="input" name="level" value="' + esc(d.level || '1–3 级') + '"></div><div class="field"><label class="label">人数</label><input class="input" name="players" value="' + esc(d.players || '1–4 人') + '"></div><div class="field"><label class="label">长度</label><input class="input" name="length" value="' + esc(d.length || '3 次聚会') + '"></div></div>' +
+      '<div class="field"><label class="label">梗概</label><textarea class="textarea short" name="pitch">' + esc(d.pitch || '') + '</textarea></div>' +
+      '<div class="field"><label class="label">三幕 / 场景（每行一幕）</label><textarea class="textarea" name="scenes">' + esc((d.scenes || []).join('\n')) + '</textarea></div>' +
+      '<div class="field"><label class="label">钩子（每行一条）</label><textarea class="textarea short" name="hooks">' + esc((d.hooks || []).join('\n')) + '</textarea></div>' +
+      '<div class="field"><label class="label">报酬</label><input class="input" name="reward" value="' + esc(d.reward || '') + '"></div>' +
+      '<div class="field"><label class="label">剧本权限</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_custom_opening" checked> 开放自定义开局</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_custom_characters" checked> 允许自建人物</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_dlc_scripts" checked> 允许额外 DLC 剧本</label>' +
+        '<label class="choice"><input type="checkbox" name="perm_pov_switch" checked> 允许切换叙述视角</label></div>' +
+      '<label class="choice"><input type="checkbox" name="ai_check"> 发布前用 AI 检查与世界的兼容性（可选）</label>' +
+      '<div class="btn-row" style="margin-top:12px"><button type="submit" class="btn primary">保存剧本</button><button type="button" class="btn" data-act="draft-cancel">放弃草稿</button></div></form>';
+  }
+
+  function pageCreate(args) {
+    args = args || [];
+    if (args[0] && ['world', 'dlc', 'script', 'char'].indexOf(args[0]) >= 0) {
+      if (S.ui.createKind !== args[0]) { S.ui.createKind = args[0]; DRAFT = null; }
+      if (args[1]) S.ui.createParent = args[1];
+    }
+    var kind = S.ui.createKind || 'world';
+    var kindLabel = { world: '主世界书', dlc: 'DLC 世界书', script: '剧本', char: '角色' };
+    var parent = S.ui.createParent || '';
+    var html = '<div class="section-head"><div class="left"><span class="section-title">CREATION STUDIO / 创作</span></div></div>';
+    html += '<div class="hint" style="margin-bottom:10px">这里只写四样东西：主世界书、DLC 世界书、剧本、角色。规则是世界书里的条目；写一大段也可以，先拆成草稿，再逐栏修改、保存。所有内容只存在本机。</div>';
+    html += '<div class="choice-row" style="margin-bottom:10px">' + [['world', '世界书'], ['dlc', 'DLC 世界书'], ['script', '剧本'], ['char', '角色']].map(function (k) { return '<button type="button" class="choice' + (kind === k[0] ? ' active' : '') + '" style="' + (kind === k[0] ? 'border-color:rgba(217,90,62,.55);background:#fbeadf;color:var(--coral2)' : '') + '" data-act="create-kind" data-kind="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
+    if (kind === 'dlc') {
+      var mains = mainWorlds();
+      html += '<div class="field"><label class="label">挂在哪本主世界书下面 <span class="req">必填</span></label>' + (mains.length ? '<select class="select" id="create-parent">' + mains.map(function (w) { return '<option value="' + esc(w.id) + '"' + (parent === w.id ? ' selected' : '') + '>' + esc(w.name) + '</option>'; }).join('') + '</select>' : '<div class="err">还没有主世界书。先写一本主书，DLC 不能单独存在。</div>') + '<div class="hint">DLC 是增量补丁：只追加新地点、新规则、新传说，不重写主书；主书优先。</div></div>';
+    }
+    if (kind === 'script') {
+      var ws = worldList();
+      if (!parent || !S.worlds[parent]) parent = ws.length ? ws[0].id : '';
+      html += '<div class="field"><label class="label">父世界书 <span class="req">必填</span></label>' + (ws.length ? '<select class="select" id="create-parent">' + ws.map(function (w) { return '<option value="' + esc(w.id) + '"' + (parent === w.id ? ' selected' : '') + '>' + esc(w.name) + (w.kind === 'dlc' ? '（DLC）' : '') + '</option>'; }).join('') + '</select>' : '<div class="err">还没有世界书。先写一本，剧本必须挂在世界书下面。</div>') + '</div>';
+    }
+    if (kind === 'char') {
+      html += '<div class="panel panel-pad"><div class="field"><label class="label">一句话写一个角色</label><textarea class="textarea" id="create-text" maxlength="2000" placeholder="姓名、身份、体质/理智/声望、装备、口头禅……"></textarea></div><button type="button" class="btn primary" id="create-split">拆成草稿 →</button><div class="hint">也可以到「角色」页管理已有角色卡。</div></div>';
+    } else {
+      var ph = kind === 'script' ? '剧本名、梗概、三幕、钩子、报酬……' : kind === 'dlc' ? '写这一本 DLC 追加了什么：新的街区、新的规则、新的传说……' : '把世界设定、规则、地点、传说混在一段里也可以，点「拆成草稿」后会被整理成可逐栏修改的草稿。也可以只写一句构想，例如：一座退潮时才露出第二层城区的雾港。';
+      html += '<div class="panel panel-pad"><div class="field"><label class="label">01 · 把想法写在这里</label><textarea class="textarea tall" id="create-text" maxlength="4000" placeholder="' + esc(ph) + '"></textarea></div>' +
+        '<div class="btn-row"><button type="button" class="btn primary" id="create-split">拆成草稿 →</button>' + (kind === 'world' ? '<button type="button" class="btn" data-act="fill-example">填示例（雾港纪事）</button>' : '') + '</div>' +
+        '<div class="hint">本地规则也能拆；在「我 → 在线叙事」填了 Key 后，会先用 AI 拆栏，再用本地规则兜底。' + (kind === 'script' ? ' 剧本发布在当前选中的父世界书下。' : '') + '</div></div>';
+    }
+    if (DRAFT && (DRAFT.kind === kind || (kind === 'dlc' && DRAFT.kind === 'world') || (kind === 'world' && DRAFT.kind === 'world'))) {
+      if (kind === 'world' || kind === 'dlc') html += worldDraftForm(DRAFT, kind);
+      else if (kind === 'script') html += scriptDraftForm(DRAFT);
+      else if (kind === 'char') html += charDraftForm(DRAFT);
+    }
+    /* 我发布的 */
+    var mine = [];
+    worldList().forEach(function (w) { mine.push({ type: w.kind === 'dlc' ? 'DLC 世界书' : '世界书', title: w.name, at: w.createdAt, href: '#/world/' + enc(w.id) }); });
+    (S.scripts || []).forEach(function (s) { mine.push({ type: '剧本', title: s.title, at: s.createdAt, href: '#/world/' + enc(s.worldId) }); });
+    S.chars.forEach(function (c) { mine.push({ type: '角色', title: c.name, at: now(), href: '#/chars' }); });
+    mine.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    html += '<div class="section-head"><div class="left"><span class="section-title">MY PUBLISHED / 我发布的</span></div></div>';
+    if (!mine.length) html += '<div class="empty panel"><p style="margin:0">还什么都没发布。先写一本世界书，或者一张只有一句话的角色卡。</p></div>';
+    else html += '<div class="panel panel-pad">' + mine.slice(0, 12).map(function (m) { return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed rgba(176,138,79,.25)"><span><b>' + esc(m.type) + '</b> · ' + esc(m.title) + ' <span class="hint">' + new Date(m.at || now()).toLocaleString() + '</span></span><a class="btn small" href="' + m.href + '">查看</a></div>'; }).join('') + '</div>';
+    return html;
+  }
+
+  /* ---------- 新手教程 ---------- */
+  var TUTORIAL = [
+    { title: '写第一本世界书', body: '打开「创作 → 世界书」，把想法写进大框，点「拆成草稿」，过目修改后保存。背景、规矩、地点、传说都在这一页。', link: '#/create', linkText: '去写世界书 →', img: 'art/world.jpg' },
+    { title: '做一张角色卡', body: '到「角色」页用一段话写一个人，拆成草稿后保存。体质、理智、声望各 1–10；也可以直接不建卡，用默认的「旅人」进场。', link: '#/chars', linkText: '去做角色 →', img: 'art/character.jpg' },
+    { title: '开一场对话', body: '到「对话」页，按 7 步挑主书、DLC、剧本、出场人物、叙述视角与存档名。同一本书可以开任意多场互不干扰的对话。', link: '#/dialogue', linkText: '去开对话 →', img: 'art/scene.jpg' },
+    { title: '走进场景，用时间与检定', body: '在「对话」里输入行动。D20 + 属性对抗难度；优势取高、劣势取低。时间从第 1 日 08:00 初秋开始，每回合 +10 分钟，旅行 +15 分钟，30 天换季。', link: '', linkText: '', img: 'art/scene.jpg' },
+    { title: '剧本与 DLC', body: '世界书详情右栏写剧本（三幕、钩子、报酬与四项权限）；主书下再写 DLC 世界书，只追加新地点、新规则、新传说，主书优先。', link: '#/worlds', linkText: '去世界书 →', img: 'art/create.jpg' },
+    { title: '多层地图与旅行', body: '地图分地形、气候、政区、路线四层向量图，按探索与提及点亮节点。输入「前往某地」或点地图下的按钮，一程走不完会停在过渡地形。', link: '', linkText: '', img: 'art/map.jpg' },
+    { title: '八个插件', body: '在场景「设定」页按场开关：物品栏、地图、角色面板、世界输入、时线、动态视觉、时间、人味语感。每个新对话继承世界书默认值。', link: '', linkText: '', img: 'art/hero.jpg' },
+    { title: '备份、离线与 API Key', body: '不填 Key 也能离线跑团。到「我」页可切换界面主题、字号与动效；填 API Key 后接在线叙事；导出存档会打包全部世界书、剧本、角色与对话。', link: '#/me', linkText: '去「我」页 →', img: 'art/hero.jpg' }
+  ];
+  function pageTutorial() {
+    var done = S.tutorial.done || [];
+    var html = '<section class="panel hero"><div class="hero-copy"><div class="eyebrow">新手教程 · QUICK START</div><h1 class="display">第一次翻开夜航，<span class="coral">从这里开始。</span></h1><p class="lead">八步，从空书架走到第一回合。每一步都有一句该做什么、一个可以点的按钮；做完一步就勾一下，进度会留在这次会话里。也可以先跳到「说明书」查细节。</p><div class="btn-row"><a class="btn primary" href="#/create">写第一本世界书 →</a><a class="btn" href="#/manual">翻说明书</a></div></div><div class="hero-art" style="background-image:url(art/hero.jpg)"><div class="hero-cap">FIRST STEPS · NIGHTVOYAGE</div></div></section>';
+    html += '<div class="progress" style="margin:14px 2px"><span>教程进度 <b>' + done.length + ' / ' + TUTORIAL.length + '</b></span><div style="height:6px;background:rgba(176,138,79,.2);border-radius:99px;overflow:hidden;margin-top:6px"><div style="height:100%;width:' + Math.round(done.length / TUTORIAL.length * 100) + '%;background:linear-gradient(90deg,#e3654a,#cc4c33)"></div></div></div>';
+    html += TUTORIAL.map(function (t, i) {
+      var isDone = done.indexOf(i) >= 0;
+      return '<section class="tut-step' + (isDone ? ' done' : '') + '"><div class="tut-head"><span class="num">第 ' + (i + 1) + ' 步</span><h3>' + esc(t.title) + '</h3><span class="tut-done-tag">已完成</span><input type="checkbox" class="tut-check" data-tut="' + i + '"' + (isDone ? ' checked' : '') + '></div><div class="tut-body"><div><p>' + esc(t.body) + '</p>' + (t.link ? '<a class="btn small" href="' + t.link + '">' + esc(t.linkText) + '</a>' : '') + '</div><figure class="tut-figure"><img src="' + t.img + '" alt=""><figcaption>夜航 · 世界书</figcaption></figure></div></section>';
+    }).join('');
+    return html;
+  }
+
+  function refreshTutorial() {
+    var done = S.tutorial.done || [];
+    var p = $('#tut-progress'); if (p) p.textContent = '教程进度 ' + done.length + ' / ' + TUTORIAL.length;
+    $$('.tut-step').forEach(function (el, i) { el.classList.toggle('done', done.indexOf(i) >= 0); var cb = $('.tut-check', el); if (cb) cb.checked = done.indexOf(i) >= 0; });
+  }
+
+  /* ---------- 说明书 / 我 ---------- */
+  function pageManual() {
+    return '<div class="panel panel-pad" style="margin-bottom:12px"><div class="eyebrow">A FIELD GUIDE TO NIGHTVOYAGE · 说明书</div><h2 style="margin:6px 0">把一本书，变成能走进去的世界。</h2><p class="hint" style="margin:0">这份说明书讲夜航 · 世界书 v' + APP_VERSION + ' 怎么用：主世界书、DLC、剧本、对话、多层地图、时间与八个插件。第一次使用可以先看「新手教程」。</p><div class="btn-row" style="margin-top:10px"><a class="btn primary small" href="#/tutorial">打开新手教程 →</a></div></div><iframe class="manual-frame" src="manual.html" title="夜航说明书"></iframe>';
+  }
+
+  function pageMe() {
+    var p = S.profile;
+    var html = '<div class="section-head"><div class="left"><span class="section-title">PROFILE / 我</span></div></div>';
+    html += '<div class="panel panel-pad me-card"><div class="profile-card"><div class="profile-avatar" style="background:' + safeColor(p.color) + '">' + esc(initial(p.name)) + '</div><div style="flex:1"><div class="eyebrow">PROFILE / 旅人</div><div class="profile-name">' + esc(p.name) + '</div><div class="profile-sub">' + esc((charById(S.currentCharId) || {}).name || '未选角色卡') + ' · ' + esc(p.color) + '</div></div></div>' +
+      '<div class="field" style="margin-top:12px"><label class="label">显示名</label><input class="input" id="me-name" maxlength="16" value="' + esc(p.name) + '"></div>' +
+      '<div class="field"><label class="label">名字颜色（十色任选）</label><div class="color-grid">' + COLORS.map(function (c) { return '<button type="button" class="color-pick' + (safeColor(p.color) === c.value ? ' active' : '') + '" style="background:' + c.value + '" data-act="pick-color" data-color="' + c.value + '">' + c.name + '</button>'; }).join('') + '</div></div>' +
+      '<div class="btn-row"><button type="button" class="btn primary" id="me-save-profile">保存身份</button></div></div>';
+    html += '<div class="panel panel-pad me-card"><div class="section-title">INTERFACE / 界面</div><p class="hint" style="margin:6px 0 10px">主题、字号与动效只影响本机界面，不改存档。高对比会关掉纸纹与毛玻璃，把文字和边框压深。</p>' +
+      '<div class="ui-grid"><div><div class="label">界面主题</div><div class="radio-row"><label class="choice"><input type="radio" name="me-theme" value="cream"' + (S.ui.theme === 'cream' ? ' checked' : '') + '> 奶油纸</label><label class="choice"><input type="radio" name="me-theme" value="contrast"' + (S.ui.theme === 'contrast' ? ' checked' : '') + '> 高对比</label></div></div>' +
+      '<div><div class="label">字体大小</div><div class="radio-row"><label class="choice"><input type="radio" name="me-font" value="normal"' + (S.ui.font === 'normal' ? ' checked' : '') + '> 标准</label><label class="choice"><input type="radio" name="me-font" value="large"' + (S.ui.font === 'large' ? ' checked' : '') + '> 大号</label></div></div>' +
+      '<div><div class="label">界面动效</div><div class="radio-row"><label class="choice"><input type="radio" name="me-motion" value="full"' + (S.ui.motion === 'full' ? ' checked' : '') + '> 完整</label><label class="choice"><input type="radio" name="me-motion" value="reduce"' + (S.ui.motion === 'reduce' ? ' checked' : '') + '> 减弱</label></div></div></div></div>';
+    html += '<div class="panel panel-pad me-card"><div class="section-title">ACTIVE CHARACTER / 角色卡</div><p class="hint" style="margin:6px 0 8px">' + (S.chars.length ? '换卡只换属性与身份，不会改你上面挑的名字颜色，也不会追溯修改已经进行中的对话。' : '还没有角色卡。到「角色」页做一张，也可以直接用默认的「旅人」进场——属性与身份会在第一次进场景时自动建好。') + '</p><div class="btn-row"><select class="select" id="me-char" style="max-width:320px"><option value="">默认旅人（8 / 8 / 2）</option>' + S.chars.map(function (c) { return '<option value="' + esc(c.id) + '"' + (S.currentCharId === c.id ? ' selected' : '') + '>' + esc(c.name) + '（' + c.body + ' / ' + c.sanity + ' / ' + c.fame + '）</option>'; }).join('') + '</select><a class="btn" href="#/chars">去做一张角色卡 →</a></div></div>';
+    html += '<div class="panel panel-pad me-card"><div class="section-title">MODEL / 在线叙事（可选）</div><p class="hint" style="margin:6px 0 10px">不填也能玩：本地规则写旁白、记忆、事件照常落盘。填了 Key，会把世界书、检索到的记忆与最近对话交给模型，句子更长，也更接得住你的话。Key 只留在这台设备的本机存储里，不进世界存档。</p>' +
+      '<div class="field"><label class="label">API Key</label><input class="input" id="me-key" type="password" autocomplete="off" placeholder="sk-..." value="' + esc(S.settings.apiKey) + '"></div>' +
+      '<div class="form-grid-2"><div class="field"><label class="label">Base URL</label><input class="input" id="me-base" value="' + esc(S.settings.baseUrl) + '"></div><div class="field"><label class="label">模型名</label><input class="input" id="me-model" value="' + esc(S.settings.model) + '"></div></div>' +
+      '<div class="btn-row"><button type="button" class="btn primary" id="me-save-model">保存模型设置</button><span class="hint">' + (onlineReady() ? '已接入在线优先' : '未填 Key，离线优先') + '</span></div></div>';
+    var st = stats();
+    html += '<div class="panel panel-pad me-card"><div class="section-title">ARCHIVE / 存档</div><div class="kv-row"><span>世界书</span><b>' + st.worlds + ' 主 + ' + st.dlc + ' DLC</b></div><div class="kv-row"><span>地点</span><b>' + st.locs + '</b></div><div class="kv-row"><span>角色卡</span><b>' + st.chars + '</b></div><div class="kv-row"><span>剧本</span><b>' + st.scripts + '</b></div><div class="kv-row"><span>已启程对话</span><b>' + st.convs + '</b></div><div class="kv-row"><span>记忆</span><b>' + st.memories + '</b></div>' +
+      '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn primary" data-act="export-backup">导出存档 JSON</button><button type="button" class="btn" data-act="import-backup">导入存档</button><input type="file" id="me-import-file" accept="application/json,.json" class="hidden" style="display:none"><button type="button" class="btn danger" data-act="clear-all">清空所有数据</button></div>' +
+      '<div class="hint" style="margin-top:8px">导出文件包含全部世界书、DLC、剧本、角色、对话与设置（包括 API Key）。请自己妥善保管，不要发给陌生人。导入会整份替换当前存档。</div></div>';
+    html += '<div class="panel panel-pad me-card"><div class="section-title">ABOUT / 关于</div><div class="kv-row"><span>夜航 · 世界书</span><b>Android v' + APP_VERSION + '</b></div><div class="kv-row"><span>引擎</span><b>离线优先 · 事件溯源记忆</b></div><div class="kv-row"><span>插件</span><b>' + PLUGINS.length + ' 个</b></div><div class="hint" style="margin-top:8px">MIT License · 代码与文档开源在 GitHub nightvoyage。当前版本与桌面 v2.0 同步：八入口、对话存档、DLC 世界书、剧本、多层向量地图、时间与单框创作。</div></div>';
+    return html;
+  }
+
+  function exportBackup() {
+    var data = JSON.stringify(Object.assign({}, S, { exportedAt: now(), appVersion: APP_VERSION }), null, 2);
+    try {
+      var blob = new Blob([data], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = 'nightvoyage-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast('已导出存档 JSON');
+    } catch (e) { toast('导出失败：当前 WebView 不支持文件下载。'); }
+  }
+  function importBackupFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var raw = JSON.parse(String(reader.result || 'null'));
+        if (!raw || typeof raw !== 'object') throw new Error('bad');
+        S = normalizeState(raw);
+        save(); toast('存档已导入'); go('#/home');
+      } catch (e) { toast('导入失败：这不是有效的夜航存档。'); }
+    };
+    reader.readAsText(file);
+  }
+
+
+  /* ---------- 表单读取 ---------- */
+  function fv(form, name) { var el = form ? form.querySelector('[name="' + name + '"]') : null; return el ? String(el.value || '').trim() : ''; }
+  function fc(form, name) { var el = form ? form.querySelector('[name="' + name + '"]') : null; return !!(el && el.checked); }
+  function textLines(s) { return String(s || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function readScriptForm(form) {
+    return {
+      title: fv(form, 'title'), level: fv(form, 'level') || '1–3 级', players: fv(form, 'players') || '1–4 人', length: fv(form, 'length') || '3 次聚会',
+      pitch: fv(form, 'pitch'), scenes: textLines(fv(form, 'scenes')), hooks: textLines(fv(form, 'hooks')), reward: fv(form, 'reward'),
+      permissions: { custom_opening: fc(form, 'perm_custom_opening'), custom_characters: fc(form, 'perm_custom_characters'), dlc_scripts: fc(form, 'perm_dlc_scripts'), pov_switch: fc(form, 'perm_pov_switch') },
+      dlcWorlds: $$('[name="dlc_worlds"]', form).filter(function (x) { return x.checked; }).map(function (x) { return x.value; }),
+      aiCheck: fc(form, 'ai_check')
+    };
+  }
+  function readWorldForm(form) {
+    var locs = textLines(fv(form, 'locations')).map(parseLocLine).filter(Boolean);
+    return Object.assign({}, DRAFT || {}, {
+      name: fv(form, 'name'), background: fv(form, 'background'), rules: fv(form, 'rules'),
+      locations: locs, legends: textLines(fv(form, 'legends'))
+    });
+  }
+  function readCharForm(form) {
+    return {
+      name: fv(form, 'name'), role: fv(form, 'role') || '无籍旅人', desc: fv(form, 'desc'), gear: fv(form, 'gear'), quote: fv(form, 'quote'),
+      body: clampInt(fv(form, 'body'), 1, 10, 8), sanity: clampInt(fv(form, 'sanity'), 1, 10, 8), fame: clampInt(fv(form, 'fame'), 1, 10, 2),
+      color: fv(form, 'color') || '#e8c372'
+    };
+  }
+  function exampleText() {
+    var parts = [EXAMPLE.name, '背景：' + EXAMPLE.background, '规则：'];
+    EXAMPLE.rules.split('\n').forEach(function (x) { if (x) parts.push(x); });
+    parts.push('地点：');
+    EXAMPLE.locations.forEach(function (l) { parts.push(l.name + '|' + l.desc + '|' + l.hook); });
+    parts.push('传说：');
+    EXAMPLE.legends.forEach(function (x) { if (x) parts.push(x); });
+    return parts.join('\n');
+  }
+
+  /* ---------- 对话创建 ---------- */
+  function autoConvTitle(main) {
+    var n = convList().filter(function (c) { return c.worldId === main.id; }).length + 1;
+    return main.name + ' ' + (n < 10 ? '00' + n : n < 100 ? '0' + n : String(n));
+  }
+  function createConversationFromWizard() {
+    var wz = ensureWizard();
+    var main = S.worlds[wz.worldId];
+    if (!main) { toast('先写一本主世界书，才能开对话。'); return; }
+    var auto = autoConvTitle(main);
+    var title = String(wz.title || '').trim() || auto;
+    if (title.length > 40) title = title.slice(0, 40);
+    if (convList().some(function (c) { return c.title === title; })) title = auto;
+    var ch = charById(wz.characterId) || defaultChar();
+    var conv = normConv({
+      id: uid('conv'), worldId: main.id, title: title,
+      dlcIds: (wz.dlcIds || []).filter(function (id) { return S.worlds[id] && S.worlds[id].kind === 'dlc'; }),
+      scriptId: wz.scriptId || '', dlcScriptIds: (wz.dlcScriptIds || []).slice(),
+      characterId: wz.characterId || '', pov: wz.pov || 'ttrpg',
+      createdAt: now(), updatedAt: now(), tick: 0, started: false,
+      stats: { body: ch.body, sanity: ch.sanity, fame: ch.fame },
+      log: [], memories: [], inventory: [], facts: [], plugins: {}
+    }, null, main, { body: ch.body, sanity: ch.sanity, fame: ch.fame });
+    if (!conv) { toast('对话创建失败，请再试一次。'); return; }
+    S.conversations[conv.id] = conv;
+    S.currentWorldId = main.id;
+    S.currentCharId = conv.characterId || S.currentCharId;
+    S.ui.dlgWizard = null;
+    save();
+    toast('对话已建好，正在进入…');
+    go('#/scene/' + enc(conv.id));
+  }
+  function lastConvId() {
+    var r = parseHash();
+    return (r.page === 'scene' && r.args[0]) ? r.args[0] : '';
+  }
+
+  /* ---------- 世界书页接线 ---------- */
+  function wireWorld(wid) {
+    var form = $('#script-form');
+    if (form) form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var wid0 = wid || parseHash().args[0] || '';
+      var d = readScriptForm(form);
+      var s = saveScriptDraft(d, wid0, d.aiCheck);
+      if (s) { go('#/world/' + enc(wid0)); }
     });
   }
 
-  /* ---------- 模组推进与场景物品/设定 ---------- */
-  function startModule(id) {
-    var m = moduleById(id); if (!m) return;
-    var w = S.worlds[m.worldId]; if (!w) { toast('模组挂靠的世界书已不存在。'); return; }
-    var sc = ensureScene(m.worldId);
-    var prev = sc.moduleId || '';
-    sc.moduleId = m.id;
-    sc.act = 0;
-    if (!sc.started) {
-      ensureSceneStarted(w, sc);
-    } else if (prev !== m.id) {
-      sc.tick = (sc.tick || 0) + 1;
-      var act0 = m.scenes[0] || '';
-      pushLog(sc, { kind: 'system', tick: sc.tick, text: '模组已启用：《' + m.title + '》' + (act0 ? ' · 第 1 幕：' + act0 : '') });
-      addMemory(sc, { text: '模组《' + m.title + '》启用：' + (m.pitch || act0), weight: 0.42, kind: 'note', tick: sc.tick, locId: sc.locId });
-    }
-    S.currentWorldId = m.worldId;
-    S.ui.sceneTab = '现场';
+  /* ---------- 对话页接线 ---------- */
+  function dlgSyncFromDom(renderAfter) {
+    var wz = ensureWizard();
+    var selW = $('#dlg-world'); if (selW) wz.worldId = selW.value;
+    var dlcs = $$('[data-dlg-dlc]').filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-dlg-dlc'); });
+    wz.dlcIds = dlcs;
+    var selS = $('#dlg-script'); if (selS) wz.scriptId = selS.value;
+    wz.dlcScriptIds = $$('[data-dlg-dscript]').filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-dlg-dscript'); });
+    var selC = $('#dlg-char'); if (selC) wz.characterId = selC.value;
+    var povEl = $('input[name="dlg-pov"]:checked'); if (povEl) wz.pov = povEl.value;
+    var titleEl = $('#dlg-title'); if (titleEl) wz.title = titleEl.value;
+    var wz2 = ensureWizard();
     save();
-    toast('以《' + m.title + '》开局。');
-    go('#/scene/' + m.worldId);
+    var sum = $('#dlg-summary-text'); if (sum) sum.innerHTML = esc(dialogueSummary());
+    if (renderAfter) render();
+    return wz2;
+  }
+  function wireDialogue() {
+    var form = $('#dlg-form'); if (!form) return;
+    form.addEventListener('submit', function (e) { e.preventDefault(); dlgSyncFromDom(false); createConversationFromWizard(); });
+    var w = $('#dlg-world'); if (w) w.addEventListener('change', function () { S.ui.dlgWizard = { worldId: w.value }; save(); render(); });
+    $$('[data-dlg-dlc]').forEach(function (cb) { cb.addEventListener('change', function () { dlgSyncFromDom(true); }); });
+    var sc = $('#dlg-script'); if (sc) sc.addEventListener('change', function () { dlgSyncFromDom(true); });
+    $$('[data-dlg-dscript]').forEach(function (cb) { cb.addEventListener('change', function () { dlgSyncFromDom(false); }); });
+    var ch = $('#dlg-char'); if (ch) ch.addEventListener('change', function () { dlgSyncFromDom(false); });
+    $$('input[name="dlg-pov"]').forEach(function (r) { r.addEventListener('change', function () { dlgSyncFromDom(false); }); });
+    var title = $('#dlg-title'); if (title) title.addEventListener('input', function () { dlgSyncFromDom(false); });
   }
 
-  function advanceModule(worldId, delta) {
-    var w = S.worlds[worldId]; if (!w) return;
-    var sc = ensureScene(worldId);
-    var m = activeModule(sc);
-    if (!m) return;
-    var total = (m.scenes || []).length;
-    if (!total) { toast('这个模组没有写三幕，按自由沙盒推进。'); return; }
-    var next = Math.max(0, Math.min(total - 1, (sc.act || 0) + delta));
-    if (next === (sc.act || 0)) {
-      toast(delta > 0 ? '已经是最后一幕了。' : '已经是第一幕了。');
-      return;
+  /* ---------- 场景页接线 ---------- */
+  function wireScene() {
+    var archived = $('#mem-show-archived');
+    if (archived) archived.addEventListener('change', function () { S.ui.memShowArchived = archived.checked; save(); render(); });
+    var send = $('#btn-send');
+    var cid = lastConvId();
+    if (send) send.addEventListener('click', function () { submitAction(cid); });
+    var input = $('#action-input');
+    if (input) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitAction(cid); }
+      });
     }
-    sc.act = next;
-    sc.tick = (sc.tick || 0) + 1;
-    pushLog(sc, { kind: 'system', tick: sc.tick, text: '模组推进到第 ' + (next + 1) + ' 幕：' + (m.scenes[next] || '（自由推进）') });
-    addMemory(sc, { text: '《' + m.title + '》第 ' + (next + 1) + ' 幕：' + (m.scenes[next] || ''), weight: 0.4, kind: 'note', tick: sc.tick, locId: sc.locId });
-    save();
-    toast('第 ' + (next + 1) + ' 幕。');
-    render();
+    var lg = $('#log'); if (lg) { lg.scrollTop = lg.scrollHeight; }
   }
 
-  function dropModule(worldId) {
-    var w = S.worlds[worldId]; if (!w) return;
-    var sc = ensureScene(worldId);
-    var m = activeModule(sc);
-    if (!m) return;
-    confirmModal({
-      title: '放下《' + m.title + '》？',
-      body: '模组会从当前场景卸下，三幕进度清零；已经写下的记忆、物品与时间线都会留在世界里，不会丢失。',
-      ok: '放下模组',
-      onOk: function () {
-        sc.moduleId = ''; sc.act = 0;
-        sc.tick = (sc.tick || 0) + 1;
-        pushLog(sc, { kind: 'system', tick: sc.tick, text: '模组《' + m.title + '》已放下，故事按沙盒继续。' });
-        save(); toast('已放下模组。'); render();
+  /* ---------- 角色页接线 ---------- */
+  function wireChars() {
+    var btn = $('#char-split');
+    if (btn) btn.addEventListener('click', function () {
+      var ta = $('#char-text'); var text = ta ? ta.value.trim() : '';
+      if (!text) { toast('先写一点角色内容，再拆成草稿。'); if (ta) ta.focus(); return; }
+      toast('正在拆分角色…');
+      splitDraft('char', text, '', function (usedAI) {
+        render(); toast(usedAI ? 'AI 已拆成角色草稿，请过目后保存。' : '已按本地规则拆成角色草稿，请过目后保存。');
+      });
+    });
+    var form = $('#char-form');
+    if (form) form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var d = readCharForm(form);
+      if (!d.name) { toast('角色需要一个名字。'); return; }
+      saveCharDraft(d); render(); toast('已保存角色卡');
+    });
+  }
+
+  /* ---------- 创作页接线 ---------- */
+  function wireCreate() {
+    var btn = $('#create-split');
+    if (btn) btn.addEventListener('click', function () {
+      var kind = S.ui.createKind || 'world';
+      var ta = $('#create-text'); var text = ta ? ta.value.trim() : '';
+      if (!text) { toast('先写一点内容，再拆成草稿。'); if (ta) ta.focus(); return; }
+      var parent = S.ui.createParent || (parseHash().args[1] || '');
+      var pSel = $('#create-parent'); if (pSel) parent = pSel.value;
+      if (kind === 'dlc' || kind === 'script') {
+        if (!parent || !S.worlds[parent]) { toast(kind === 'dlc' ? '先写一本主世界书，DLC 不能单独存在。' : '先选一本父世界书。'); return; }
+        S.ui.createParent = parent;
       }
+      toast('正在拆分草稿…');
+      splitDraft(kind, text, '', function (usedAI) {
+        save(); render(); toast(usedAI ? 'AI 已把原文拆成草稿；请先过目，再修改并保存。' : '已按本地规则拆成草稿；请先过目，再修改并保存。');
+      });
+    });
+    var parentSel = $('#create-parent'); if (parentSel) parentSel.addEventListener('change', function () { S.ui.createParent = parentSel.value; save(); });
+    var wform = $('#world-form');
+    if (wform) wform.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var kind = (S.ui.createKind === 'dlc' || (DRAFT && DRAFT.kind === 'dlc')) ? 'dlc' : 'world';
+      var d = readWorldForm(wform);
+      if (!d.name) { toast('先写一个名字。'); return; }
+      var parent = S.ui.createParent || (parseHash().args[1] || '');
+      var pSel = $('#create-parent'); if (pSel) parent = pSel.value;
+      var w = publishWorldDraft(d, kind, parent);
+      if (w) { go('#/world/' + enc(w.id)); }
+    });
+    var sform = $('#script-form');
+    if (sform) sform.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var d = readScriptForm(sform);
+      var parent = S.ui.createParent || (parseHash().args[1] || '');
+      var pSel = $('#create-parent'); if (pSel) parent = pSel.value;
+      if (!d.title) { toast('给剧本写一个名字。'); return; }
+      var s = saveScriptDraft(d, parent, d.aiCheck);
+      if (s) { toast('剧本已保存'); go('#/world/' + enc(s.worldId)); }
+    });
+    var cform = $('#char-form');
+    if (cform) cform.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var d = readCharForm(cform);
+      if (!d.name) { toast('角色需要一个名字。'); return; }
+      saveCharDraft(d); render(); toast('已保存角色卡');
     });
   }
 
-  function addInventory(worldId) {
-    var w = S.worlds[worldId]; if (!w) return;
-    var sc = ensureScene(worldId);
-    var nameEl = $('#inv-name'), noteEl = $('#inv-note');
-    var name = String(nameEl ? nameEl.value : '').trim().slice(0, 40);
-    var note = String(noteEl ? noteEl.value : '').trim().slice(0, 120);
-    if (!name) { toast('先写物品名字。'); if (nameEl) nameEl.focus(); return; }
-    sc.inventory.push({ id: uid('it'), name: name, note: note, tick: sc.tick || 0 });
-    if (sc.inventory.length > 40) sc.inventory = sc.inventory.slice(-40);
-    save(); toast('已记下「' + name + '」。'); render();
+  /* ---------- 教程 / 我 接线 ---------- */
+  function wireTutorial() {
+    $$('.tut-check').forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        var idx = parseInt(cb.getAttribute('data-tut'), 10);
+        var done = (S.tutorial.done || []).slice();
+        var at = done.indexOf(idx);
+        if (cb.checked && at < 0) done.push(idx);
+        if (!cb.checked && at >= 0) done.splice(at, 1);
+        done.sort();
+        S.tutorial.done = done; save();
+        var n = done.length, total = TUTORIAL.length;
+        var b = $('.progress b'); if (b) b.textContent = n + ' / ' + total;
+        var bar = $('.progress div div'); if (bar) bar.style.width = Math.round(n / total * 100) + '%';
+        var step = cb.closest ? cb.closest('.tut-step') : cb.parentNode.parentNode;
+        if (step) step.classList.toggle('done', cb.checked);
+      });
+    });
+  }
+  function wireMe() {
+    var saveBtn = $('#me-save-profile');
+    if (saveBtn) saveBtn.addEventListener('click', function () {
+      var n = $('#me-name'); var name = n ? n.value.trim() : '';
+      S.profile.name = name || '旅人'; save(); render(); toast('身份已保存');
+    });
+    $$('[data-act="pick-color"]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        e.preventDefault();
+        S.profile.color = el.getAttribute('data-color') || '#e8c372';
+        save(); render(); toast('颜色已更新');
+      });
+    });
+    $$('input[name="me-theme"]').forEach(function (r) { r.addEventListener('change', function () { if (r.checked) { S.ui.theme = r.value; save(); applyPrefs(); } }); });
+    $$('input[name="me-font"]').forEach(function (r) { r.addEventListener('change', function () { if (r.checked) { S.ui.font = r.value; save(); applyPrefs(); } }); });
+    $$('input[name="me-motion"]').forEach(function (r) { r.addEventListener('change', function () { if (r.checked) { S.ui.motion = r.value; save(); applyPrefs(); } }); });
+    var mc = $('#me-char'); if (mc) mc.addEventListener('change', function () { S.currentCharId = mc.value; save(); render(); toast('当前角色已切换'); });
+    var mb = $('#me-save-model');
+    if (mb) mb.addEventListener('click', function () {
+      var k = $('#me-key'), b = $('#me-base'), m = $('#me-model');
+      S.settings.apiKey = k ? k.value.trim() : '';
+      S.settings.baseUrl = (b ? b.value.trim() : '') || 'https://api.deepseek.com';
+      S.settings.model = (m ? m.value.trim() : '') || 'deepseek-chat';
+      save(); render(); toast(onlineReady() ? '模型设置已保存，在线叙事已开启。' : '模型设置已保存（未填 Key，仍为离线优先）。');
+    });
+    var f = $('#me-import-file');
+    if (f) f.addEventListener('change', function () { importBackupFile(f.files && f.files[0]); });
   }
 
-  function removeInventory(worldId, itemId) {
-    var sc = S.scenes[worldId]; if (!sc) return;
-    sc.inventory = (sc.inventory || []).filter(function (it) { return it.id !== itemId; });
-    save(); render();
+  /* ---------- 弹窗 ---------- */
+  var MODAL_OK = null;
+  function openModal(html) {
+    var m = $('#modal'), c = $('#modalCard');
+    if (!m || !c) return;
+    c.innerHTML = html; m.classList.remove('hidden');
+  }
+  function closeModal() {
+    var m = $('#modal'), c = $('#modalCard');
+    if (m) m.classList.add('hidden');
+    if (c) c.innerHTML = '';
+    MODAL_OK = null;
+  }
+  function confirmModal(title, text, okLabel, fn) {
+    MODAL_OK = fn;
+    openModal('<div class="modal-title">' + esc(title) + '</div><p class="hint" style="margin:8px 0 0">' + esc(text) + '</p><div class="btn-row end" style="margin-top:16px"><button type="button" class="btn" id="modal-cancel">取消</button><button type="button" class="btn danger" id="modal-ok">' + esc(okLabel || '确认') + '</button></div>');
   }
 
-  function addFact(worldId) {
-    var w = S.worlds[worldId]; if (!w) return;
-    var sc = ensureScene(worldId);
-    var el = $('#fact-text');
-    var text = String(el ? el.value : '').trim().slice(0, 300);
-    if (!text) { toast('先写一条设定。'); if (el) el.focus(); return; }
-    w.facts = w.facts || [];
-    w.facts.push(text);
-    if (w.facts.length > 30) w.facts = w.facts.slice(-30);
-    sc.tick = (sc.tick || 0) + 1;
-    pushLog(sc, { kind: 'system', tick: sc.tick, text: '世界设定已记下：' + text });
-    addMemory(sc, { text: '世界设定：' + text, weight: 0.42, kind: 'note', tick: sc.tick, locId: sc.locId });
-    save(); toast('设定已记住。'); render();
+  /* ---------- 全局 data-act 分派 ---------- */
+  function closestEl(el, sel) {
+    while (el && el.nodeType === 1) { if (el.matches && el.matches(sel)) return el; el = el.parentElement; }
+    return null;
   }
-
-  function removeFact(worldId, idx) {
-    var w = S.worlds[worldId]; if (!w) return;
-    var i = parseInt(idx, 10);
-    if (!(i >= 0) || !w.facts || i >= w.facts.length) return;
-    w.facts.splice(i, 1);
-    save(); render();
+  function onActionClick(e) {
+    var el = closestEl(e.target, '[data-act]');
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var convId, conv, mid, id;
+    switch (act) {
+      case 'map-layer':
+        S.ui.mapLayer = el.getAttribute('data-layer') || 'terrain'; save(); render();
+        var md = document.querySelector('#view details.map-details'); if (md) { md.open = true; try { md.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) {} }
+        break;
+      case 'world-tab':
+        S.ui.worldTab = decodeURIComponent(el.getAttribute('data-tab') || '背景'); save(); render(); break;
+      case 'scene-tab':
+        S.ui.sceneTab = el.getAttribute('data-tab') || '现场'; save(); render(); break;
+      case 'toggle-script-form': {
+        var box = $('#script-studio'); if (box) box.classList.toggle('hidden');
+        if (box && !box.classList.contains('hidden')) { try { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) {} }
+        break;
+      }
+      case 'del-script': {
+        var sid = decodeURIComponent(el.getAttribute('data-id') || '');
+        var sc = scriptById(sid); if (!sc) break;
+        confirmModal('删除剧本', '《' + sc.title + '》删除后，引用它的对话会退回自由开局。', '删除', function () {
+          S.scripts = S.scripts.filter(function (x) { return x.id !== sid; });
+          Object.keys(S.conversations).forEach(function (k) {
+            var c = S.conversations[k];
+            if (c.scriptId === sid) c.scriptId = '';
+            c.dlcScriptIds = (c.dlcScriptIds || []).filter(function (x) { return x !== sid; });
+          });
+          save(); render(); toast('剧本已删除');
+        });
+        break;
+      }
+      case 'dlg-reset':
+        S.ui.dlgWizard = null; save(); render(); break;
+      case 'del-conv': {
+        convId = decodeURIComponent(el.getAttribute('data-id') || '');
+        conv = S.conversations[convId]; if (!conv) break;
+        confirmModal('删除这场对话', '《' + conv.title + '》的回合、记忆、物品与地图解锁都会一起删除，且不能恢复。', '删除', function () {
+          delete S.conversations[convId]; save();
+          var r = parseHash();
+          if (r.page === 'scene' && r.args[0] === convId) go('#/dialogue'); else render();
+          toast('对话已删除');
+        });
+        break;
+      }
+      case 'del-world': {
+        id = decodeURIComponent(el.getAttribute('data-id') || '');
+        var ww = S.worlds[id]; if (!ww) break;
+        confirmModal('删除世界书', ww.kind === 'dlc' ? '这本 DLC 及其剧本会被删除；主书不受影响。' : '主书《' + ww.name + '》下的 DLC、剧本与使用它的对话都会被删除，且不能恢复。', '删除', function () {
+          var rm = [id];
+          Object.keys(S.worlds).forEach(function (k) { if (S.worlds[k].dlc_parent === id) rm.push(k); });
+          rm.forEach(function (k) { delete S.worlds[k]; delete S.plugins[k]; });
+          S.scripts = S.scripts.filter(function (s) { return rm.indexOf(s.worldId) < 0; });
+          Object.keys(S.conversations).forEach(function (k) {
+            var c = S.conversations[k];
+            var hit = rm.indexOf(c.worldId) >= 0 || (c.dlcIds || []).some(function (d) { return rm.indexOf(d) >= 0; });
+            if (hit) delete S.conversations[k];
+          });
+          if (rm.indexOf(S.currentWorldId) >= 0) S.currentWorldId = '';
+          if (S.ui.dlgWizard && rm.indexOf(S.ui.dlgWizard.worldId) >= 0) S.ui.dlgWizard = null;
+          save(); go('#/worlds'); toast('世界书已删除');
+        });
+        break;
+      }
+      case 'del-char': {
+        id = el.getAttribute('data-id') || '';
+        var chd = charById(id); if (!chd) break;
+        confirmModal('删除角色卡', '「' + chd.name + '」删除后不能恢复；已开对话里的属性不会改变。', '删除', function () {
+          S.chars = S.chars.filter(function (c) { return c.id !== id; });
+          if (S.currentCharId === id) S.currentCharId = '';
+          Object.keys(S.conversations).forEach(function (k) { if (S.conversations[k].characterId === id) S.conversations[k].characterId = ''; });
+          if (S.ui.dlgWizard && S.ui.dlgWizard.characterId === id) S.ui.dlgWizard.characterId = '';
+          save(); render(); toast('角色卡已删除');
+        });
+        break;
+      }
+      case 'set-char':
+        S.currentCharId = el.getAttribute('data-id') || ''; save(); render(); toast('当前角色已切换'); break;
+      case 'quick': {
+        var q = el.getAttribute('data-text') || '';
+        var inp = $('#action-input');
+        if (!inp) break;
+        inp.value = q; submitAction(lastConvId());
+        break;
+      }
+      case 'travel': {
+        convId = el.getAttribute('data-id') || '';
+        conv = S.conversations[convId]; if (!conv) break;
+        var tw = composeWorld(conv); if (!tw) break;
+        var ok = attemptTravel(conv, tw, el.getAttribute('data-loc') || '');
+        if (ok) { syncDiscovery(conv, tw); save(); }
+        break;
+      }
+      case 'rest': restScene(el.getAttribute('data-id') || ''); break;
+      case 'mem-save': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        mid = el.getAttribute('data-mem') || '';
+        var ta = document.getElementById('mem-edit-' + mid);
+        var nt = ta ? ta.value.trim() : '';
+        if (!nt) { toast('记忆正文不能为空。'); break; }
+        if (editMemory(conv, mid, nt)) { conv.updatedAt = now(); save(); render(); toast('记忆已改写（事件流水不变）'); }
+        break;
+      }
+      case 'mem-pin': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        mid = el.getAttribute('data-mem') || '';
+        var onPin = el.getAttribute('data-on') === '1';
+        if (setMemoryFlag(conv, mid, 'pinned', onPin)) { save(); render(); toast(onPin ? '已固定：不再随时间衰减' : '已取消固定'); }
+        break;
+      }
+      case 'mem-archive': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        mid = el.getAttribute('data-mem') || '';
+        var onArc = el.getAttribute('data-on') === '1';
+        if (setMemoryFlag(conv, mid, 'archived', onArc)) { save(); render(); toast(onArc ? '已归档：默认不参与检索' : '已恢复这条记忆'); }
+        break;
+      }
+      case 'inv-add': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        var invName = $('#inv-name'), invNote = $('#inv-note');
+        var nm = invName ? invName.value.trim() : '';
+        if (!nm) { toast('先写物品名。'); if (invName) invName.focus(); break; }
+        if (!conv.inventory) conv.inventory = [];
+        conv.inventory.push({ id: uid('it'), name: nm.slice(0, 40), note: (invNote ? invNote.value.trim() : '').slice(0, 120), tick: conv.tick || 0 });
+        save(); render(); toast('已记入物品栏');
+        break;
+      }
+      case 'inv-remove': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        var itId = el.getAttribute('data-item') || '';
+        conv.inventory = (conv.inventory || []).filter(function (x) { return x.id !== itId; });
+        save(); render(); break;
+      }
+      case 'fact-add': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        var ft = $('#fact-text'); var ftv = ft ? ft.value.trim() : '';
+        if (!ftv) { toast('先写一条设定或事件。'); if (ft) ft.focus(); break; }
+        if (!conv.facts) conv.facts = [];
+        conv.facts.push(ftv.slice(0, 300)); if (conv.facts.length > 30) conv.facts = conv.facts.slice(-30);
+        save(); render(); toast('已记入世界书事实');
+        break;
+      }
+      case 'fact-remove': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        var fi2 = parseInt(el.getAttribute('data-idx'), 10);
+        if (fi2 >= 0 && conv.facts) { conv.facts.splice(fi2, 1); save(); render(); }
+        break;
+      }
+      case 'plugin-toggle': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        setConvPlugin(conv, el.getAttribute('data-pid') || '', !!el.checked); save(); render();
+        break;
+      }
+      case 'create-kind': {
+        S.ui.createKind = el.getAttribute('data-kind') || 'world'; DRAFT = null;
+        if ((S.ui.createKind === 'dlc' || S.ui.createKind === 'script') && !S.ui.createParent) {
+          var mains0 = mainWorlds(); if (mains0.length) S.ui.createParent = mains0[0].id;
+        }
+        save(); render(); break;
+      }
+      case 'fill-example': {
+        var ta0 = $('#create-text'); if (ta0) { ta0.value = exampleText(); ta0.focus(); }
+        S.ui.createKind = 'world'; save(); toast('已填入示例《雾港纪事》，可以改名、改地点，再拆草稿。');
+        break;
+      }
+      case 'draft-cancel':
+        DRAFT = null; save(); render(); break;
+      case 'export-backup': exportBackup(); break;
+      case 'import-backup': { var lbf = $('#me-import-file'); if (lbf) lbf.click(); break; }
+      case 'clear-all':
+        confirmModal('清空所有数据', '全部世界书、DLC、剧本、角色、对话、设置与本机 API Key 都会被删除，且不能恢复。建议先导出存档备份。', '全部清空', function () {
+          try { localStorage.removeItem(KEY); localStorage.removeItem(OLD_KEY); } catch (err) {}
+          S = blankState(); DRAFT = null; BUSY = false;
+          save(); applyPrefs(); go('#/home'); toast('已清空，回到空书架');
+        });
+        break;
+      default: break;
+    }
   }
 
   /* ---------- 路由与渲染 ---------- */
   function parseHash() {
     var h = String(location.hash || '').replace(/^#\/?/, '');
-    var parts = h.split('/').filter(Boolean).map(function (p) { try { return decodeURIComponent(p); } catch (e) { return p; } });
-    return { page: parts[0] || 'home', args: parts.slice(1) };
+    var raw = h.split('/').filter(function (x) { return x !== ''; });
+    var seg = raw.map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    return { page: seg[0] || 'home', args: seg.slice(1) };
   }
   function go(hash) {
-    if (location.hash === hash) render();
-    else location.hash = hash;
+    if (location.hash === hash) render(); else location.hash = hash;
   }
   function navActive(page) {
-    if (page === 'world' || page === 'scene') return 'worlds';
+    if (page === 'world') return 'worlds';
+    if (page === 'scene') return 'dialogue';
     return page;
   }
   function applyPrefs() {
-    if (!S) return;
-    var b = document.body; if (!b) return;
+    var b = document.body;
+    if (!b) return;
     b.classList.toggle('theme-contrast', S.ui.theme === 'contrast');
     b.classList.toggle('font-large', S.ui.font === 'large');
     b.classList.toggle('motion-reduce', S.ui.motion === 'reduce');
   }
-  function updateChrome(active, title) {
-    var nav = $('#nav');
-    if (nav) nav.innerHTML = NAV.map(function (n) {
-      return '<a class="nav-item' + (n.route === active ? ' active' : '') + '" href="#/' + n.route + '"><span class="ico">' + n.ico + '</span><span>' + n.label + '</span></a>';
-    }).join('');
-    var pt = $('#pageTitle'); if (pt) pt.textContent = title;
-    var tm = $('#topMeta'); var st = stats();
-    if (tm) tm.textContent = 'WORLDS ' + pad(st.worlds) + ' · PLUGINS ' + PLUGINS.length + ' · MODULES ' + pad(st.modules) + ' · LOCATIONS ' + st.locs + ' · MEMORIES ' + st.memories + ' · EVENT-SOURCED';
-    document.title = title + ' · 夜航 · 世界书';
+  var PAGE_TITLES = { home: '世界大厅', worlds: '世界书', world: '世界书', chars: '角色', dialogue: '对话', scene: '对话', create: '创作', tutorial: '新手教程', manual: '说明书', me: '我' };
+  function updateChrome(page) {
+    var nav = document.getElementById('nav');
+    if (nav) {
+      var active = navActive(page);
+      nav.innerHTML = NAV.map(function (n) {
+        return '<a class="nav-item' + (n.route === active ? ' active' : '') + '" href="#/' + n.route + '"><span class="ico">' + n.ico + '</span>' + n.label + '</a>';
+      }).join('');
+    }
+    var pt = document.getElementById('pageTitle'); if (pt) pt.textContent = PAGE_TITLES[page] || '世界大厅';
+    var tm = document.getElementById('topMeta');
+    if (tm) {
+      var st = stats();
+      tm.textContent = 'WORLDS ' + pad(st.worlds) + ' · DLC ' + pad(st.dlc) + ' · DIALOGUES ' + pad(Object.keys(S.conversations).length) + ' · PLUGINS ' + pad(PLUGINS.length) + ' · EVENT-SOURCED';
+    }
   }
   function render() {
-    if (!S) S = loadState();
     var r = parseHash();
-    var page = r.page, args = r.args;
-    var title = '世界大厅', active = 'home', html = '';
-    if (page === 'home') { html = pageHome(); }
-    else if (page === 'worlds') { title = '世界书'; active = 'worlds'; html = pageWorlds(); }
-    else if (page === 'world') { title = '世界书'; active = 'worlds'; html = pageWorld(args[0]); }
-    else if (page === 'scene') { title = '场景'; active = 'worlds'; html = pageScene(args[0]); }
-    else if (page === 'chars') { title = '角色'; active = 'chars'; html = pageChars(); }
-    else if (page === 'rules') { title = '规则'; active = 'rules'; html = pageRules(); }
-    else if (page === 'mods') { title = '模组'; active = 'mods'; html = pageMods(); }
-    else if (page === 'plugins') { title = '插件'; active = 'plugins'; html = pagePlugins(); }
-    else if (page === 'create') {
-      if (args[0] === 'module') { title = '创作 · 模组'; active = 'create'; html = pageCreateModule(args[1] || ''); }
-      else { title = '创作'; active = 'create'; html = pageCreate(); }
+    var page = r.page, args = r.args || [];
+    var html = '';
+    switch (page) {
+      case 'home': html = pageHome(); break;
+      case 'worlds': html = pageWorlds(); break;
+      case 'world': html = pageWorld(args[0] || ''); break;
+      case 'chars': html = pageChars(); break;
+      case 'dialogue': html = pageDialogue(args[0] || ''); break;
+      case 'scene': html = pageScene(args[0] || ''); break;
+      case 'create': html = pageCreate(args); break;
+      case 'tutorial': html = pageTutorial(); break;
+      case 'manual': html = pageManual(); break;
+      case 'me': html = pageMe(); break;
+      default: html = pageHome(); page = 'home';
     }
-    else if (page === 'tutorial') { title = '新手教程'; active = 'tutorial'; html = pageTutorial(); }
-    else if (page === 'manual') { title = '说明书'; active = 'manual'; html = pageManual(); }
-    else if (page === 'me') { title = '我'; active = 'me'; html = pageMe(); }
-    else { title = '世界大厅'; html = pageHome(); }
-    var view = $('#view'); if (view) view.innerHTML = html;
-    applyPrefs();
-    updateChrome(navActive(page), title);
-    if (LAST_ROUTE !== location.hash) { try { window.scrollTo(0, 0); } catch (e) { } }
-    LAST_ROUTE = location.hash;
+    var view = document.getElementById('view');
+    if (view) view.innerHTML = html;
+    if (page === 'home' || page === 'worlds' || page === 'world') { try { if (S.currentWorldId && !S.worlds[S.currentWorldId]) S.currentWorldId = ''; } catch (e) {} }
+    updateChrome(page);
     afterRender(page, args);
+    if (LAST_ROUTE !== location.hash) {
+      LAST_ROUTE = location.hash;
+      try { window.scrollTo(0, 0); } catch (e) {}
+    }
   }
-
   function afterRender(page, args) {
-    if (page === 'scene') {
-      var mShow = $('#mem-show-archived');
-      if (mShow) mShow.addEventListener('change', function () { S.ui.memShowArchived = !!mShow.checked; save(); render(); });
-      var lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight;
-      var btn = $('#btn-send');
-      if (btn) btn.addEventListener('click', function () { submitAction(args[0]); });
-      var inp = $('#action-input');
-      if (inp) inp.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-          e.preventDefault();
-          submitAction(args[0]);
-        }
-      });
-    } else if (page === 'create') {
-      if (args[0] === 'module') { wireModuleCreate(); }
-      else {
-        wireCreate();
-        if (TRY_EXAMPLE) { TRY_EXAMPLE = false; fillExample(); }
-      }
-    } else if (page === 'mods') {
-      wireMods();
-    } else if (page === 'plugins') {
-      wirePlugins();
-    } else if (page === 'chars') {
-      wireChars();
-    } else if (page === 'tutorial') {
-      wireTutorial();
-    } else if (page === 'me') {
-      wireMe();
-    }
+    if (page === 'scene') wireScene();
+    else if (page === 'world') wireWorld(args[0] || '');
+    else if (page === 'dialogue') wireDialogue();
+    else if (page === 'chars') wireChars();
+    else if (page === 'create') wireCreate();
+    else if (page === 'tutorial') wireTutorial();
+    else if (page === 'me') wireMe();
   }
 
-  /* ---------- 弹窗 ---------- */
-  function openModal(html) {
-    var card = $('#modalCard'); if (!card) return;
-    card.innerHTML = html;
-    var m = $('#modal'); if (m) m.classList.remove('hidden');
-    card.scrollTop = 0;
-  }
-  function closeModal() {
-    var m = $('#modal'); if (m) m.classList.add('hidden');
-    var card = $('#modalCard'); if (card) card.innerHTML = '';
-  }
-  function confirmModal(opts) {
-    openModal('<div class="kicker-row"><span class="eyebrow">CONFIRM / 确认</span></div><h2 class="modal-title">' + esc(opts.title) + '</h2><p style="font-size:13.5px;line-height:1.9;color:var(--ink2);margin:0 0 6px">' + opts.body + '</p><div class="btn-row end" style="margin-top:16px"><button type="button" class="btn" id="modal-cancel">' + esc(opts.cancel || '取消') + '</button><button type="button" class="btn ' + (opts.danger ? 'danger' : 'primary') + '" id="modal-ok">' + esc(opts.ok || '确认') + '</button></div>');
-    $('#modal-cancel').onclick = closeModal;
-    $('#modal-ok').onclick = function () { closeModal(); opts.onOk(); };
-  }
-
-  /* ---------- 全局事件 ---------- */
-  function onActionClick(e) {
-    var el = (e.target && e.target.closest) ? e.target.closest('[data-act]') : null;
-    if (!el) return;
-    var act = el.getAttribute('data-act');
-    var id = el.getAttribute('data-id') || '';
-    var loc = el.getAttribute('data-loc') || '';
-
-    if (act === 'enter-loc' || act === 'travel') { enterScene(id, loc); return; }
-    if (act === 'quick') {
-      var inp = $('#action-input');
-      if (inp) {
-        inp.value = el.getAttribute('data-text') || '';
-        inp.focus();
-        try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (err) { }
-      }
-      return;
-    }
-    if (act === 'rest') { restScene(id); return; }
-    if (act === 'start-module') { startModule(id); return; }
-    if (act === 'delete-module') {
-      var md = moduleById(id); if (!md) return;
-      confirmModal({
-        title: '删除模组「' + md.title + '」？',
-        body: '这个模组会从本机删除。已经进入场景的三幕进度会停止；世界书、记忆与时间线不受影响。',
-        ok: '删除模组', danger: true,
-        onOk: function () {
-          S.modules = (S.modules || []).filter(function (m) { return m.id !== id; });
-          Object.keys(S.scenes || {}).forEach(function (wid) {
-            var sc0 = S.scenes[wid];
-            if (sc0 && sc0.moduleId === id) { sc0.moduleId = ''; sc0.act = 0; }
-          });
-          save(); toast('模组已删除。'); render();
-        }
-      });
-      return;
-    }
-    if (act === 'module-act') {
-      var dir = Number(el.getAttribute('data-dir') || '1') >= 0 ? 1 : -1;
-      advanceModule(id, dir);
-      return;
-    }
-    if (act === 'drop-module') { dropModule(id); return; }
-    if (act === 'plugin-toggle') {
-      var pid = el.getAttribute('data-plugin') || '';
-      if (!pid || !S.worlds[id]) return;
-      var pm = pluginsFor(id);
-      pm[pid] = pm[pid] === false;
-      save();
-      toast((pm[pid] ? '已启用：' : '已关闭：') + ({ inventory: '物品栏', map: '地图', sheet: '角色面板', worldinput: '世界输入', timeline: '时线', sceneart: '动态视觉', voice: '人味语感' }[pid] || pid));
-      render();
-      return;
-    }
-    if (act === 'mem-save') {
-      var scm = S.scenes[id]; var mid = el.getAttribute('data-mem') || '';
-      var ta = document.getElementById('mem-edit-' + mid);
-      if (scm) editMemory(scm, mid, ta ? ta.value : '');
-      return;
-    }
-    if (act === 'mem-pin') {
-      var scp = S.scenes[id];
-      if (scp) setMemoryFlag(scp, el.getAttribute('data-mem') || '', 'pinned', el.getAttribute('data-on') === '1');
-      return;
-    }
-    if (act === 'mem-archive') {
-      var sca = S.scenes[id];
-      if (sca) setMemoryFlag(sca, el.getAttribute('data-mem') || '', 'archived', el.getAttribute('data-on') === '1');
-      return;
-    }
-    if (act === 'inv-add') { addInventory(id); return; }
-    if (act === 'inv-remove') { removeInventory(id, el.getAttribute('data-item') || ''); return; }
-    if (act === 'fact-add') { addFact(id); return; }
-    if (act === 'fact-remove') { removeFact(id, el.getAttribute('data-idx') || '-1'); return; }
-    if (act === 'world-tab') { S.ui.worldTab = el.getAttribute('data-tab') || '背景'; render(); return; }
-    if (act === 'scene-tab') { S.ui.sceneTab = el.getAttribute('data-tab') || '现场'; render(); return; }
-    if (act === 'set-char') {
-      S.currentCharId = id; save(); toast('已切换当前角色。'); render(); return;
-    }
-    if (act === 'delete-char') {
-      var ch = null; S.chars.forEach(function (c) { if (c.id === id) ch = c; });
-      if (!ch) return;
-      confirmModal({
-        title: '删除角色「' + ch.name + '」？',
-        body: '这张角色卡会从本机删除。已经进入场景的属性与记忆会留在各自的世界里，不受影响。',
-        ok: '删除', danger: true,
-        onOk: function () {
-          S.chars = S.chars.filter(function (c) { return c.id !== id; });
-          if (S.currentCharId === id) S.currentCharId = '';
-          save(); toast('角色已删除。'); render();
-        }
-      });
-      return;
-    }
-    if (act === 'delete-world') {
-      var w = S.worlds[id]; if (!w) return;
-      confirmModal({
-        title: '删除《' + w.name + '》？',
-        body: '这本书的全部地点、传说、地图，以及这个世界进行中的回合与记忆都会一起删除，<b>无法恢复</b>。',
-        ok: '删除这本书', danger: true,
-        onOk: function () {
-          delete S.worlds[id]; delete S.scenes[id];
-          if (S.plugins) delete S.plugins[id];
-          S.modules = (S.modules || []).filter(function (m) { return m.worldId !== id; });
-          if (S.ui.modWorld === id) S.ui.modWorld = '';
-          if (S.ui.plugWorld === id) S.ui.plugWorld = '';
-          if (S.currentWorldId === id) S.currentWorldId = '';
-          save(); toast('世界书已删除。'); go('#/worlds');
-        }
-      });
-      return;
-    }
-    if (act === 'tut-example') { TRY_EXAMPLE = true; go('#/create'); return; }
-    if (act === 'tut-reset') { S.tutorial.done = []; save(); render(); return; }
-    if (act === 'tut-scene') {
-      S.ui.sceneTab = '现场';
-      var fw = firstWorldId();
-      if (!fw) { toast('还没有世界书，先去创作一本吧。'); go('#/create'); return; }
-      go('#/scene/' + enc(fw));
-      return;
-    }
-    if (act === 'tut-memory') {
-      S.ui.sceneTab = '记忆';
-      var fw2 = firstWorldId();
-      if (!fw2) { toast('还没有世界书，先去创作一本吧。'); go('#/create'); return; }
-      go('#/scene/' + enc(fw2));
-      return;
-    }
-    if (act === 'tut-map') {
-      S.ui.worldTab = '地图';
-      var fw3 = firstWorldId();
-      if (!fw3) { toast('还没有世界书，先去创作一本吧。'); go('#/create'); return; }
-      go('#/world/' + enc(fw3));
-      return;
-    }
-    if (act === 'export') { exportBackup(); return; }
-    if (act === 'clear-all') {
-      confirmModal({
-        title: '清空所有数据？',
-        body: '这会删掉本机上的全部世界书、角色、场景、记忆与 API Key，<b>不可撤销</b>。如果还想留底，请先取消并导出备份。',
-        ok: '清空并重启', danger: true,
-        onOk: function () {
-          try { localStorage.removeItem(KEY); } catch (err) { }
-          S = blankState(); save();
-          toast('已清空所有数据。');
-          go('#/home');
-        }
-      });
-      return;
-    }
-  }
-
+  /* ---------- 启动 ---------- */
   function init() {
     S = loadState();
-    document.addEventListener('click', onActionClick);
-    window.addEventListener('hashchange', render);
-    var modal = $('#modal');
+    if (!S) S = blankState();
+    applyPrefs();
+    var modal = $('#modal'), card = $('#modalCard');
     if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+    if (card) card.addEventListener('click', function (e) {
+      var c = closestEl(e.target, '#modal-cancel');
+      if (c) { closeModal(); return; }
+      var ok = closestEl(e.target, '#modal-ok');
+      if (ok) { var fn = MODAL_OK; closeModal(); if (fn) fn(); }
+    });
+    document.addEventListener('click', onActionClick);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+    window.addEventListener('hashchange', render);
     if (!location.hash) {
       try { history.replaceState(null, '', '#/home'); } catch (e) { location.hash = '#/home'; }
     }
@@ -1975,4 +2475,5 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
 })();

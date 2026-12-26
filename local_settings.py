@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from pathlib import Path
 
 SETTINGS_DIR_NAME = ".dnd_memory_engine"
@@ -43,16 +42,26 @@ def _read_raw() -> dict:
 
 
 def _write_raw(data: dict) -> bool:
-    """原子写：先写临时文件再替换，避免写一半把设置写坏。"""
+    """原子写：先写固定临时文件再替换，避免写一半把设置写坏。
+
+    不用 tempfile.mkstemp：在 Windows 上目录不可写但 os.access 误报可写时，
+    mkstemp 会连续重试上万个随机名，把界面卡住。这里固定用同目录临时名，
+    权限失败立即收敛为 False。
+    """
     path = settings_path()
+    tmp = path.with_name(path.name + "." + str(os.getpid()) + ".tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix="settings-", suffix=".json", dir=str(path.parent))
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
         os.replace(tmp, path)
         return True
     except Exception:
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except Exception:
+            pass
         return False
 
 

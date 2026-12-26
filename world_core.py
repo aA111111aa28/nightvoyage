@@ -102,7 +102,7 @@ PLUGINS: list[dict] = [
      "desc": "按回合记下这个世界发生过的动作与对话，能回看第几回合、在哪儿。"},
     {"id": "sceneart", "name": "动态视觉", "icon": "🌫️", "cap": "visual",
      "desc": "按世界与地点生成一层会呼吸的场景氛围画面，不依赖三方服务，离线也动。"},
-    {"id": "voice", "name": "人味语感", "icon": "💬", "cap": "voice",
+    {"id": "voice", "name": "人味语感", "icon": "💬", "cap": "voice", "default": False,
      "desc": "把模型旁白里的翻译腔、套话和总结句压掉；有模型时再审一遍文风，只改说法，不改事实。"},
     {"id": "time", "name": "时间", "icon": "⏳", "cap": "time",
      "desc": "让世界有自己的时辰：每回合推进几分钟，场景里显示当前时刻，时间也会写进旁白与记忆。"},
@@ -939,7 +939,8 @@ class WorldEngine:
         custom = list(raw.get("custom") or [])
         fresh = [i for i in ids if i not in known]
         if fresh:
-            enabled |= set(fresh)
+            # 带 default:false 的插件不随新版本自动开启（voice 因回显 bug 默认关闭）。
+            enabled |= {i for i in fresh if PLUGIN_INDEX[i].get("default", True)}
             known = ids
         if fresh or not self.plugins_file().exists():
             self._write_plugins(enabled, known, custom)

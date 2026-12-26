@@ -743,3 +743,35 @@ body.motion-reduce *,body.motion-reduce *::before,body.motion-reduce *::after{an
 @media (max-width:520px){
   .mem-wb-item .btn-row .btn{flex:1 1 auto}
 }
+
+/* ---------- v2.0 对话 / 剧本 / 多层地图 / DLC ---------- */
+.vmap{display:block;width:100%;height:auto;max-width:100%}
+.v2map{padding:10px 12px 12px}
+.v2map .map-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px;border:0;padding:0}
+.v2map .map-tabs .tab{border:1px solid rgba(176,138,79,.28);border-radius:999px;padding:4px 11px;font-size:11.5px;background:rgba(255,251,242,.7)}
+.v2map .map-tabs .tab.active{background:#fbeadf;color:var(--coral2);border-color:rgba(217,90,62,.5);box-shadow:none}
+.vmap-note{margin-top:6px;font-size:11px;color:var(--muted);line-height:1.7}
+.map-details{border:1px solid rgba(176,138,79,.3);border-radius:14px;background:rgba(255,251,244,.72);margin:10px 0 4px;overflow:hidden}
+.map-details>summary{cursor:pointer;padding:10px 13px;font-size:12px;letter-spacing:.08em;color:var(--ink2);list-style:none}
+.map-details>summary::-webkit-details-marker{display:none}
+.map-details>summary::before{content:"▸ ";color:var(--brass)}
+.map-details[open]>summary::before{content:"▾ "}
+.map-details-body{padding:0 12px 12px}
+.travel-list{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 6px}
+.travel-list .btn{flex:1 1 42%;justify-content:center}
+.dlg-card{transition:box-shadow .2s ease}
+.dlg-card .btn-row{margin-top:10px}
+.dlg-wizard .dlg-step{margin-bottom:12px}
+.dlg-wizard .dlg-step .eyebrow{margin-bottom:5px;color:var(--coral2)}
+.dlg-summary{border:1px dashed rgba(176,138,79,.4)}
+.scr-card{background:rgba(255,251,244,.86)}
+.module-hooks{margin-top:8px}
+.plugin-row .hint{flex:1}
+.plugin-row .toggle{margin-top:2px}
+@media (max-width:520px){
+  .nav{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .nav-item{font-size:10px}
+  .v2map .map-tabs{gap:5px}
+  .v2map .map-tabs .tab{padding:4px 9px;font-size:11px}
+  .dlg-wizard{padding:16px 15px!important}
+}

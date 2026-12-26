@@ -37,6 +37,14 @@ _SAMPLE_MODULES = {"test_world", "test_community", "test_humanizer", "test_d20",
 
 
 @pytest.fixture(autouse=True)
+def _isolate_local_settings(tmp_path_factory, monkeypatch):
+    """测试不读写真实用户目录的 settings.json（也不受该目录权限影响）。"""
+    home = tmp_path_factory.mktemp("dnd-home")
+    monkeypatch.setenv("DND_HOME", str(home))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _sample_content(request, monkeypatch):
     if request.module.__name__.split(".")[-1] not in _SAMPLE_MODULES:
         yield

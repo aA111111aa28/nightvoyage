@@ -46,7 +46,9 @@ def test_shardlands_worldbook_and_turn(tmp_path: Path) -> None:
 
 def test_plugins_default_on_and_toggle(tmp_path: Path) -> None:
     eng = _engine(tmp_path)
-    assert all(p["enabled"] for p in eng.plugins())
+    status = {p["id"]: p["enabled"] for p in eng.plugins()}
+    assert status["voice"] is False, "人味语感默认关闭，避免二次润色回显模型提示词"
+    assert all(on for pid, on in status.items() if pid != "voice")
     eng.toggle_plugin("timeline", False)
     again = _engine(tmp_path).plugins()
     assert {p["id"]: p["enabled"] for p in again}["timeline"] is False

@@ -26,7 +26,7 @@
 | **DSH 插件** | [dsh-plugin](dsh-plugin) | 把引擎装进 DeepSeek Harness 的六个工具：status / remember / recall / relate / inspect / forget |
 | **手机端** | [android](android) | 原生 WebView 壳 + 随包离线 SPA（不用 Streamlit），另可一键部署到 GitHub Pages |
 
-桌面版用 **pywebview + WebView2** 做成独立窗口（不是浏览器标签页），Android 版是独立 APK（当前为 1.0.4，对齐桌面 v1.0.7 体验；v2 桌面先落地，手机随后同步）。两边都出厂为空书架：没有内置世界书、剧本和角色，只保留 **核心 D20** 一套规则与八个官方插件。空书架怎么变出一局？在「创作」页选主世界书 / DLC 世界书 / 剧本 / 角色，把一段设定贴进大框，点「拆成草稿」；填了 Key 会先由 AI 拆栏，没有 Key 时本地规则兜底，预览里逐栏修改后再发布。
+桌面版用 **pywebview + WebView2** 做成独立窗口（不是浏览器标签页），Android 版是独立 APK（当前为 2.0.0，与桌面 v2.0.0 同步：八入口、独立对话存档、DLC 世界书、剧本、多层向量地图、时间与八个插件）。两边都出厂为空书架：没有内置世界书、剧本和角色，只保留 **核心 D20** 一套规则与八个官方插件。空书架怎么变出一局？在「创作」页选主世界书 / DLC 世界书 / 剧本 / 角色，把一段设定贴进大框，点「拆成草稿」；填了 Key 会先由 AI 拆栏，没有 Key 时本地规则兜底，预览里逐栏修改后再发布。
 
 ## 为什么不是「把聊天记录全塞进上下文」
 
@@ -69,11 +69,19 @@
 
 ![v2 exe 对话页](docs/world/ui-check/55-v200-exe-dialogue.png)
 
+**Android 2.0.0（新）：**
+
+| ![Android 大厅](docs/world/ui-check/56-v200-android-home.png) | ![Android 创作](docs/world/ui-check/57-v200-android-create.png) | ![Android 世界地图](docs/world/ui-check/58-v200-android-world-map.png) |
+|---|---|---|
+| ![Android 对话向导](docs/world/ui-check/59-v200-android-wizard.png) | ![Android 场景](docs/world/ui-check/60-v200-android-scene.png) | ![Android 记忆](docs/world/ui-check/61-v200-android-memory.png) |
+
+> 安卓 2.0.0 为 WebView 壳 + 与 Pages 同一份离线 SPA，界面与桌面 v2.0.0 对齐：八入口导航、七步对话向导、DLC / 剧本、四层向量地图、时间与八个插件。
+
 | 记忆工作台 | 高对比界面 |
 | --- | --- |
 | ![记忆工作台](docs/world/ui-check/44-v107-memory-workbench.png) | ![高对比界面](docs/world/ui-check/45-v107-me-contrast.png) |
 
-> 这组截图来自 v2.0.0 浏览器源码版验收、v2.0.0 独立窗口冒烟（54 / 55）与 v1.0.5–v1.0.7 的界面偏好截图；旧版内置世界的截图不在公开仓库里。
+> 这组截图来自 v2.0.0 浏览器源码版验收、v2.0.0 独立窗口冒烟（54 / 55）、Android 2.0.0 E2E（56–62）与 v1.0.5–v1.0.7 的界面偏好截图；旧版内置世界的截图不在公开仓库里。
 
 ## 快速开始
 
@@ -157,8 +165,8 @@ python run_desktop.py
 ### 4. 手机端（Android / GitHub Pages）
 
 - **在线体验**：[https://aa111111aa28.github.io/nightvoyage/](https://aa111111aa28.github.io/nightvoyage/)（仓库 Pages 工作流见 [.github/workflows/pages.yml](.github/workflows/pages.yml)）。网页版把世界和记忆存在浏览器 `localStorage`，不需要服务器。
-- **Android APK**：WebView 壳 + 同样的离线 SPA，**1.0.3 起为完整版，1.0.4 对齐桌面 v1.0.7 体验**：世界书六栏与可选地图、角色、核心 D20 自动检定（含优势 / 劣势，两次取高 / 取低）、场景记忆与时间线、**记忆工作台（改写 / 固定 / 归档）**、模组（三幕推进）、七个可开关插件（物品栏 / 地图 / 角色面板 / 世界输入 / 时线 / 动态视觉 / 人味语感）、物品栏、世界设定、**界面偏好（高对比 / 大号字 / 减弱动效）**、新手教程、说明书与本地存档全部离线可玩；支持系统返回键、文件选择、通过原生桥做在线流式对话与备份保存。当前 Release 可直接下载已签名安装包 [NightVoyage-Worldbook-Android-1.0.4.apk](https://github.com/aA111111aa28/nightvoyage/releases/download/v2.0.0/NightVoyage-Worldbook-Android-1.0.4.apk)（14,520,803 字节，约 14 MB，Android 7.0+；v2 / v3 签名，与 1.0.3 同一把密钥，可直接覆盖升级）。1.0.3 的签名包仍保留在 [v1.0.7 Release](https://github.com/aA111111aa28/nightvoyage/releases/tag/v1.0.7) 里作回退；GitHub Pages 网页版同步为 1.0.4。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)；Release 里的 APK 由仓库维护者用本机密钥签名（密钥不在仓库里）。
-- **手机上玩**：不需要联网也能建世界、写模组、开关插件、掷 D20、看记忆与时间线；填模型 API Key 后解锁在线叙事。内容工坊（导入剧本/PDF 与 AI 帮写）目前只在桌面版，手机上用「创作」页手写世界书与模组。
+- **Android APK**：WebView 壳 + 同样的离线 SPA，**2.0.0 与桌面 v2.0.0 同步**：八入口（大厅 / 世界书 / 角色 / 对话 / 创作 / 新手教程 / 说明书 / 我）、七步对话向导与独立对话存档、主世界书 + DLC 世界书增量补丁、剧本与四项权限、单框创作与本地/AI 拆分、多层向量地图（地形 / 气候 / 政区 / 路线）与按探索点亮的节点、时间（第 1 日 08:00 初秋，行动 +10 分钟、旅行 +15 分钟，30 天换季）、八个可开关插件（voice 默认关闭）、角色库、记忆工作台（改写 / 固定 / 归档）、D20 优势 / 劣势、界面偏好（高对比 / 大号字 / 减弱动效）、新手教程、说明书与本地存档全部离线可玩；支持系统返回键、文件选择、原生流式对话与备份。未签名包为 `dist/NightVoyage-Worldbook-Android-2.0.0-unsigned.apk`（14,667,394 字节，versionCode 6 / versionName 2.0.0，SHA-256 `5c4a6beb076e837b88d1b47b2f3c106d895e9afc363d335b7303ff2eab7627f9`），在本地用 `一键签名安卓.bat` 选密钥库并输入口令即可生成可安装包（密钥不在仓库里）；已签名的 1.0.4 仍保留在 [v2.0.0 Release](https://github.com/aA111111aa28/nightvoyage/releases/tag/v2.0.0) 作为回退，GitHub Pages 网页版同步为 2.0.0。工具链与手工打包步骤见 [docs/ANDROID-BUILD.md](docs/ANDROID-BUILD.md)。
+- **手机上玩**：不需要联网也能建世界、写模组、开关插件、掷 D20、看记忆与时间线；填模型 API Key 后解锁在线叙事。内容工坊（导入剧本 / PDF 与 AI 帮写）目前只在桌面版；手机「创作」页支持单框手写与拆成草稿（填 Key 时走原生桥 AI 拆栏，无 Key 本地规则兜底）。
 
 ## 仓库结构
 

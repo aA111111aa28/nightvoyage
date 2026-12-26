@@ -26,10 +26,10 @@ def test_local_clean_removes_cliche_but_keeps_dialogue() -> None:
 def test_voice_plugin_is_registered_and_toggleable(tmp_path: Path) -> None:
     assert "voice" in wc.PLUGIN_INDEX
     eng = wc.WorldEngine("ashen", data_dir=tmp_path)
-    assert {p["id"]: p["enabled"] for p in eng.plugins()}["voice"] is True
-    eng.toggle_plugin("voice", False)
+    assert {p["id"]: p["enabled"] for p in eng.plugins()}["voice"] is False
+    eng.toggle_plugin("voice", True)
     again = wc.WorldEngine("ashen", data_dir=tmp_path)
-    assert {p["id"]: p["enabled"] for p in again.plugins()}["voice"] is False
+    assert {p["id"]: p["enabled"] for p in again.plugins()}["voice"] is True
 
 
 def test_missing_character_is_fixed() -> None:
