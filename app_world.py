@@ -1,7 +1,19 @@
-"""夜航 · 世界书引擎（Streamlit 前端）
+"""夜航 · 世界书 —— 前端（Streamlit）。
 
-页面：世界大厅 / 世界书 / 角色 / 规则 / 插件 / 创作 / 我；模组挂在每本
-世界书下面，不再是顶层大广场。一本世界 = 世界书 + 角色 + 规则 + 可选模组。
+一次只渲染一页：sidebar_nav() 切页，PAGES 表决定调用哪个 page_* 函数。
+页面由「世界大厅 / 世界书 / 角色 / 对话 / 创作 / 新手教程 / 说明书 / 我」组成，
+场景页是四栏书页（角色状态+日志 / 对话框+输入栏 / 地图+骰子与选项）。
+
+想改界面，按这个顺序找：
+  · 版式与配色        -> static/world/book.css（从文件读取后内联注入）
+  · 页面结构          -> 本文件的 page_* 函数，每个页面一个函数
+  · 场景四栏的样式钩子 -> 容器 key：sc-deck / sc-status / sc-log / sc-dialog / sc-input / sc-mapbox / sc-roll
+  · 插件登记          -> plugin_registry.py；引擎行为 -> world_core.py
+  · 回合、旅行、记忆   -> world_core.py、world_map.py、conversations.py、script_store.py
+  · 桌面启动          -> run_desktop.py（只起本机服务 + 自带原生 WebView2 窗口）
+
+数据：data/worlds/<id>/（世界与事件）、data/conversations/<id>/（每场对话）、
+data/scripts.json、data/community/；都以本地文件形式保存，不上传任何服务器。
 """
 from __future__ import annotations
 
@@ -9,11 +21,13 @@ import base64
 import io
 import json
 import os
+import random
 import re
 import time
 import traceback
 import zipfile
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 import streamlit as st
@@ -29,9 +43,7 @@ import world_core as wc
 import world_map as wm
 
 ROOT = Path(__file__).parent
-APP_VERSION = "2.0.0"
-ART = ROOT / "docs" / "world" / "art"
-ART_UI = ART / "ui"
+APP_VERSION = "2.4.0"
 
 st.set_page_config(page_title="夜航 · 世界书", layout="wide",
                    initial_sidebar_state="expanded")
@@ -82,55 +94,11 @@ NAV = [("hall", "世界大厅", "厅"), ("worlds", "世界书", "书"), ("chars"
 
 cm.register()
 
-COVER = {}
-COVER_DIR = ART / "cover"
-
 
 def esc(t) -> str:
+    """HTML 转义：所有拼进 st.markdown 的用户内容都必须先过这里。"""
     return (str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             .replace('"', "&quot;"))
-
-
-@st.cache_data(show_spinner=False)
-def _art_uri(key: str, stamp: float = 0.0) -> str:
-    for cand in (ART_UI / (key + ".jpg"), ART / (key + ".jpg"), ART / (key + ".png")):
-        if cand.exists():
-            try:
-                return "data:image/" + ("jpeg" if cand.suffix == ".jpg" else "png") + ";base64," + \
-                    base64.b64encode(cand.read_bytes()).decode("ascii")
-            except OSError:
-                return ""
-    return ""
-
-
-def art_uri(key: str) -> str:
-    stamp = 0.0
-    for cand in (ART_UI / (key + ".jpg"), ART / (key + ".jpg"), ART / (key + ".png")):
-        if cand.exists():
-            stamp = cand.stat().st_mtime
-            break
-    return _art_uri(key, stamp)
-
-
-@st.cache_data(show_spinner=False)
-def _cover_uri(world_id: str, stamp: float = 0.0) -> str:
-    for cand in (COVER_DIR / (world_id + ".jpg"), COVER_DIR / (world_id + ".png")):
-        if cand.exists():
-            try:
-                return ("data:image/" + ("jpeg" if cand.suffix == ".jpg" else "png") + ";base64,"
-                        + base64.b64encode(cand.read_bytes()).decode("ascii"))
-            except OSError:
-                return ""
-    return ""
-
-
-def cover_uri(world_id: str) -> str:
-    stamp = 0.0
-    for cand in (COVER_DIR / (world_id + ".jpg"), COVER_DIR / (world_id + ".png")):
-        if cand.exists():
-            stamp = cand.stat().st_mtime
-            break
-    return _cover_uri(world_id, stamp) or art_uri(COVER.get(world_id, ""))
 
 
 def go(page: str, **kw) -> None:
@@ -230,9 +198,9 @@ def npc_color(wid: str, name: str, e: wc.WorldEngine | None = None) -> str:
             used.append(n.get("accent") or "#b9a98c")
     for c in e.party():
         if c["name"] == name or c["name"].split("·")[0] == short:
-            base = c["color"]
+            base = c.get("color") or c.get("accent") or base
         else:
-            used.append(c["color"])
+            used.append(c.get("color") or c.get("accent") or "#b9a98c")
     me = profile()["color"]
     # 玩家选了颜色之后，NPC 不能再撞色：先试本色，再按固定顺序找第一个与玩家、
     # 与同场其他 NPC 都拉得开的颜色。名字固定 → 结果稳定，不会每帧变色。
@@ -260,598 +228,6 @@ def known_speakers(wid: str, e: wc.WorldEngine | None = None) -> set:
     return out
 
 
-CSS = """<style>
-
-/* ===== Nightvoyage · Victorian Atelier theme ===== */
-@font-face{font-family:"Noto Serif SC";src:url("/app/static/world/fonts/noto-serif-sc-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"Noto Serif SC";src:url("/app/static/world/fonts/noto-serif-sc-600.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:"Noto Serif SC";src:url("/app/static/world/fonts/noto-serif-sc-700.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
-@font-face{font-family:"Cinzel";src:url("/app/static/world/fonts/cinzel-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"Cinzel";src:url("/app/static/world/fonts/cinzel-600.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:"Cinzel";src:url("/app/static/world/fonts/cinzel-700.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
-@font-face{font-family:"Cormorant Garamond";src:url("/app/static/world/fonts/cormorant-garamond-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"Cormorant Garamond";src:url("/app/static/world/fonts/cormorant-garamond-500.woff2") format("woff2");font-weight:500;font-style:normal;font-display:swap}
-@font-face{font-family:"Cormorant Garamond";src:url("/app/static/world/fonts/cormorant-garamond-600.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:"Cormorant Garamond";src:url("/app/static/world/fonts/cormorant-garamond-400i.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
-@font-face{font-family:"Cormorant Garamond";src:url("/app/static/world/fonts/cormorant-garamond-500i.woff2") format("woff2");font-weight:500;font-style:italic;font-display:swap}
-@font-face{font-family:"Pinyon Script";src:url("/app/static/world/fonts/pinyon-script-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"IM Fell English";src:url("/app/static/world/fonts/im-fell-english-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"IM Fell English";src:url("/app/static/world/fonts/im-fell-english-400i.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
-
-:root{
-  --cream:#FBF4E4; --paper:#FFFDF7; --paper2:#F5EBD7;
-  --ink:#2E2A23; --ink2:#4A4134; --muted:#7D6E5A; --faint:#A4937D;
-  --brass:#B08A4F; --brass2:#D8B878; --brass-soft:rgba(176,138,79,.32);
-  --mint:#9CC9B3; --mint2:#6FA98C; --mint-ink:#3F715D; --mint-soft:rgba(156,201,179,.22);
-  --coral:#E4775E; --coral2:#C95942; --coral-soft:rgba(228,119,94,.15);
-  --serif:"Noto Serif SC","Cormorant Garamond",Georgia,"SimSun",serif;
-  --display:"Cinzel","Noto Serif SC",Georgia,serif;
-  --old:"IM Fell English","Cormorant Garamond",Georgia,serif;
-  --script:"Pinyon Script","Cormorant Garamond",cursive;
-  --sans:"Noto Sans SC","Microsoft YaHei","Segoe UI",sans-serif;
-}
-
-*{box-sizing:border-box}
-html,body{background:var(--cream)}
-html,body,#root,.stApp{height:100%!important;min-height:100vh}
-#root{display:flex;flex-direction:column}
-.stApp{
-  position:relative; isolation:isolate; color:var(--ink)!important; font-family:var(--sans);
-  background:
-    radial-gradient(1100px 520px at 8% -4%, rgba(156,201,179,.26), transparent 62%),
-    radial-gradient(900px 460px at 96% 2%, rgba(228,119,94,.14), transparent 60%),
-    radial-gradient(800px 500px at 55% 104%, rgba(216,184,120,.18), transparent 65%),
-    linear-gradient(180deg,#FDF8EC 0%,#FAF1E0 58%,#F5E9D3 100%)!important;
-}
-.stApp::before{
-  content:""; position:fixed; inset:0; z-index:-2; pointer-events:none;
-  background:url("/app/static/world/nouveau/morris-daisy.jpg") center/560px auto repeat;
-  opacity:.085; mix-blend-mode:multiply;
-}
-.stApp::after{
-  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
-  background:
-    radial-gradient(1200px 600px at 50% 40%, transparent 55%, rgba(120,90,45,.08) 100%);
-}
-[data-testid="stToolbar"],#MainMenu,footer{visibility:hidden;height:0}
-header[data-testid="stHeader"]{display:none}
-[data-testid="stDecoration"]{display:none}
-.block-container{padding:1.6rem 2.6rem 4.2rem;max-width:1440px}
-h1,h2,h3,h4{font-family:var(--serif)!important;color:var(--ink)!important;letter-spacing:.01em;line-height:1.25}
-h1{font-size:3.4rem}h2{font-size:2.6rem}h3{font-size:1.35rem;font-weight:700}h4{font-size:1.08rem}
-p,li,label,span,div{font-family:var(--sans)}
-a{color:var(--coral2)!important;text-decoration-color:var(--brass-soft);text-underline-offset:3px}
-hr{border:none!important;border-top:1px solid var(--brass-soft)!important;margin:1.1rem 0!important}
-::selection{background:rgba(228,119,94,.25)}
-
-/* ---------- rail ---------- */
-section[data-testid="stSidebar"]{
-  width:132px!important;min-width:132px!important;max-width:132px!important;
-  background:
-    linear-gradient(180deg, rgba(255,251,241,.92), rgba(247,238,220,.92)),
-    url("/app/static/world/nouveau/morris-daisy.jpg") center/320px auto repeat!important;
-  border-right:1px solid var(--brass-soft)!important;
-  box-shadow:8px 0 30px rgba(90,68,35,.06);
-}
-section[data-testid="stSidebar"]>div{width:132px!important}
-section[data-testid="stSidebar"] [data-testid="stSidebarContent"]{
-  padding:10px 0 18px;align-items:center;overflow-y:auto!important;overflow-x:hidden!important;
-  scrollbar-width:none;
-}
-section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar{display:none}
-[data-testid="stSidebarCollapseButton"],[data-testid="collapsedControl"]{display:none!important}
-.rail-brand{
-  width:132px;text-align:center;font-family:var(--serif);font-size:29px;font-weight:700;color:var(--ink);
-  letter-spacing:.14em;line-height:1.15;padding:2px 0 12px;margin:0 0 8px;position:relative;text-indent:.14em;
-}
-.rail-brand::before{
-  content:"✦";display:block;margin:0 0 4px;font-size:9px;color:var(--coral);letter-spacing:0;text-indent:0;
-  animation:twinkle 4.5s ease-in-out infinite alternate;
-}
-.rail-brand::after{
-  content:"Nightvoyage";display:block;margin-top:7px;font-family:var(--script);font-size:14px;font-weight:400;
-  color:var(--brass);letter-spacing:.01em;text-indent:0;line-height:1.2;
-}
-section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"]{gap:2px!important}
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]{padding-bottom:0!important}
-section[data-testid="stSidebar"] div[data-testid="stElementContainer"]{width:100%!important}
-section[data-testid="stSidebar"] div[data-testid="stButton"]{
-  margin:2px 0!important;width:100%!important;display:flex!important;justify-content:center!important;
-}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button{
-  width:116px!important;min-width:116px!important;height:38px!important;min-height:38px!important;
-  padding:0 10px 0 11px!important;border-radius:12px!important;background:transparent!important;
-  border:1px solid transparent!important;color:var(--ink2)!important;
-  display:flex!important;align-items:center!important;justify-content:flex-start!important;
-  box-shadow:none!important;
-  transition:transform .22s cubic-bezier(.2,.8,.2,1),color .22s,border-color .22s,background .22s,box-shadow .22s!important;
-}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button p{
-  display:flex!important;align-items:center!important;gap:9px!important;margin:0!important;
-  font-family:var(--serif)!important;font-size:13.5px!important;font-weight:600!important;line-height:1!important;
-  letter-spacing:.08em!important;white-space:nowrap;
-}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button p::before{
-  display:inline-flex!important;align-items:center!important;justify-content:center!important;
-  width:25px;height:25px;flex:0 0 25px;border-radius:50%;
-  font-family:var(--serif)!important;font-size:12.5px!important;font-weight:600!important;letter-spacing:0!important;
-  color:var(--brass)!important;background:rgba(255,253,247,.55);border:1px solid rgba(176,138,79,.36);
-  transition:background .22s,color .22s,border-color .22s,box-shadow .22s;
-}
-.st-key-rail-hall button p::before{content:"厅"}
-.st-key-rail-worlds button p::before{content:"书"}
-.st-key-rail-chars button p::before{content:"角"}
-.st-key-rail-dialogue button p::before{content:"话"}
-.st-key-rail-create button p::before{content:"创"}
-.st-key-rail-tutorial button p::before{content:"学"}
-.st-key-rail-manual button p::before{content:"典"}
-.st-key-rail-me button p::before{content:"我"}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button:hover{
-  color:var(--mint-ink)!important;border-color:rgba(111,169,140,.45)!important;
-  background:rgba(156,201,179,.12)!important;transform:translateX(2px)!important;
-  box-shadow:0 5px 14px rgba(80,120,100,.1)!important;
-}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button:hover p::before{
-  background:rgba(156,201,179,.22);border-color:rgba(111,169,140,.5);color:var(--mint-ink);
-}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button[kind="primary"]{
-  color:var(--coral2)!important;border-color:var(--brass2)!important;
-  background:linear-gradient(135deg,rgba(255,253,247,.96),rgba(247,231,207,.9))!important;
-  box-shadow:0 0 0 3px rgba(228,119,94,.1),0 7px 18px rgba(160,90,60,.14)!important;
-  animation:halo 4.6s ease-in-out infinite!important;
-}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button[kind="primary"] p::before{
-  background:linear-gradient(145deg,var(--coral),var(--coral2))!important;color:#FFF9EF!important;
-  border-color:rgba(255,255,255,.4)!important;box-shadow:0 3px 8px rgba(180,80,55,.25);
-}
-section[data-testid="stSidebar"] div[data-testid="stButton"]>button[kind="primary"]:hover{
-  color:var(--coral2)!important;border-color:var(--brass2)!important;
-  background:linear-gradient(135deg,rgba(255,253,247,.98),rgba(248,231,207,.95))!important;
-  transform:translateX(0) scale(1.015)!important;box-shadow:0 0 0 3px rgba(228,119,94,.13),0 9px 20px rgba(160,90,60,.17)!important;
-}
-
-/* ---------- page head ---------- */
-.pagehead{
-  display:flex;align-items:flex-end;justify-content:space-between;gap:22px;
-  border-bottom:1px solid var(--brass-soft);padding:0 0 14px;margin:0 0 24px;position:relative;
-}
-.pagehead::after{
-  content:"";position:absolute;left:0;bottom:-1px;width:128px;height:2px;
-  background:linear-gradient(90deg,var(--coral),var(--brass2),transparent);
-}
-.pagehead .ph-t{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
-.pagehead .ph-t b{font-family:var(--serif);font-size:1.52rem;color:var(--ink);font-weight:700;letter-spacing:.1em}
-.pagehead .ph-t span{font-family:var(--display);font-size:9.5px;letter-spacing:.28em;color:var(--brass);text-transform:uppercase}
-.pagehead .ph-r{font-family:var(--old);font-size:.78rem;letter-spacing:.08em;color:var(--muted);text-align:right;line-height:1.6}
-
-/* ---------- buttons ---------- */
-div[data-testid="stButton"]>button{
-  color:var(--ink)!important;border:1px solid var(--brass-soft)!important;border-radius:10px!important;
-  font-family:var(--sans)!important;font-size:.82rem!important;letter-spacing:.03em!important;
-  padding:.42rem .85rem!important;min-height:38px!important;
-  background-image:
-    linear-gradient(110deg, transparent 34%, rgba(255,255,255,.6) 50%, transparent 66%),
-    linear-gradient(180deg, rgba(255,253,247,.98), rgba(249,239,222,.92))!important;
-  background-size:220% 100%, 100% 100%!important;background-position:120% 0, 0 0!important;
-  box-shadow:0 3px 10px rgba(90,68,35,.08), inset 0 1px 0 rgba(255,255,255,.9)!important;
-  transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s,color .25s!important;
-}
-div[data-testid="stButton"]>button p{font-size:inherit!important;margin:0;line-height:1.35}
-div[data-testid="stButton"]>button:hover{
-  color:var(--coral2)!important;border-color:var(--coral)!important;transform:translateY(-1px);
-  background-position:-40% 0, 0 0!important;animation:sheen 1.25s ease;
-  box-shadow:0 8px 22px rgba(200,90,60,.16), inset 0 1px 0 rgba(255,255,255,.95)!important;
-}
-div[data-testid="stButton"]>button:active{transform:translateY(0) scale(.985)}
-div[data-testid="stButton"]>button:focus{box-shadow:0 0 0 3px rgba(228,119,94,.18)!important;outline:none!important}
-div[data-testid="stButton"]>button[kind="primary"]{
-  color:#FFF9EF!important;border-color:rgba(165,66,40,.55)!important;font-weight:600!important;
-  background-image:
-    linear-gradient(110deg, transparent 34%, rgba(255,255,255,.32) 50%, transparent 66%),
-    linear-gradient(135deg,#EA896C 0%,#D9664C 52%,#C4523A 100%)!important;
-  box-shadow:0 8px 22px rgba(200,90,60,.26), inset 0 1px 0 rgba(255,255,255,.3)!important;
-}
-div[data-testid="stButton"]>button[kind="primary"]:hover{color:#FFFDF8!important;border-color:var(--coral)!important}
-div[data-testid="stButton"]>button[kind="primary"] p{font-weight:600}
-div[data-testid="stFormSubmitButton"] button{width:100%}
-
-/* ---------- hero ---------- */
-.hero{
-  position:relative;overflow:hidden;border:1px solid var(--brass-soft);border-radius:18px;
-  padding:48px 54px 42px;margin:0 0 22px;
-  background:linear-gradient(135deg, rgba(255,252,244,.94), rgba(255,247,232,.72));
-  box-shadow:0 22px 55px rgba(90,68,35,.13), inset 0 1px 0 rgba(255,255,255,.9);
-  backdrop-filter:blur(14px);
-  animation:rise .7s cubic-bezier(.2,.8,.2,1) both;
-}
-.hero::before{
-  content:"";position:absolute;right:-7%;top:-22%;width:56%;height:154%;pointer-events:none;
-  background:url("/app/static/world/nouveau/talwin-endpaper.jpg") center/cover no-repeat;
-  opacity:.42;filter:saturate(.9) contrast(1.02);
-  -webkit-mask-image:linear-gradient(105deg, transparent 4%, rgba(0,0,0,.3) 30%, #000 62%);
-  mask-image:linear-gradient(105deg, transparent 4%, rgba(0,0,0,.3) 30%, #000 62%);
-  animation:breathe 16s ease-in-out infinite alternate;
-}
-.hero::after{
-  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
-  background:
-    radial-gradient(circle at 62% 22%, rgba(255,255,255,.95) 0 1.4px, transparent 2.4px),
-    radial-gradient(circle at 79% 64%, rgba(244,214,160,.9) 0 2px, transparent 3.2px),
-    radial-gradient(circle at 48% 82%, rgba(255,255,255,.9) 0 1px, transparent 2px),
-    radial-gradient(circle at 88% 30%, rgba(228,119,94,.55) 0 1.2px, transparent 2.2px);
-  animation:twinkle 6.5s ease-in-out infinite alternate;
-}
-.hero-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:46px;align-items:center;position:relative;z-index:1}
-.hero h1{font-family:var(--serif);font-size:clamp(2.8rem,4.6vw,4.1rem);line-height:1.14;margin:.3rem 0 .85rem;font-weight:700}
-.hero h1 .hl{
-  color:var(--coral2);
-  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 18' preserveAspectRatio='none'><path d='M4 9 C58 2, 92 15, 150 8 S240 2, 296 10' fill='none' stroke='%23E4775E' stroke-width='2.4' stroke-linecap='round'/></svg>") bottom/100% 12px no-repeat;
-  padding-bottom:12px;
-}
-.hero .script{font-family:var(--script);font-size:1.35rem;color:var(--brass);letter-spacing:.02em;margin-bottom:2px;line-height:1.2}
-.hero p{font-family:var(--serif)!important;color:var(--ink2)!important;max-width:690px;line-height:2.05;font-size:1rem;margin:0;letter-spacing:.01em}
-.hero .hero-quote{font-family:var(--old);font-style:italic;color:var(--muted);font-size:.86rem;margin-top:16px;letter-spacing:.03em}
-.hero-spec{
-  border-left:1px solid var(--brass-soft);padding:16px 18px 16px 26px;
-  background:rgba(255,252,244,.86);
-  border-radius:14px;
-  box-shadow:0 8px 24px rgba(90,68,35,.08), inset 0 1px 0 rgba(255,255,255,.8);
-  backdrop-filter:blur(8px);
-}
-.hr-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;
-  border-bottom:1px dashed rgba(176,138,79,.34);font-family:var(--display);font-size:9.5px;
-  letter-spacing:.2em;color:var(--muted);text-transform:uppercase}
-.hr-row b{font-family:var(--serif);font-size:1.05rem;letter-spacing:.02em;color:var(--coral2);font-weight:700;font-variant-numeric:tabular-nums}
-.hr-note{margin-top:12px;font-family:var(--old);font-style:italic;font-size:.8rem;line-height:1.75;color:var(--muted)}
-.howto{display:flex;flex-wrap:wrap;gap:26px;align-items:center;margin:0 0 22px;padding:11px 2px;
-  border-top:1px solid var(--brass-soft);border-bottom:1px solid var(--brass-soft);
-  font-size:.78rem;letter-spacing:.04em;color:var(--muted)}
-.howto b{font-family:var(--display);color:var(--coral2);font-weight:600;letter-spacing:.18em;text-transform:uppercase}
-.howto span{position:relative;padding-left:2px;font-family:var(--serif);color:var(--ink2)}
-
-/* ---------- world rows ---------- */
-.section-h{display:flex;align-items:center;gap:12px;margin:32px 0 14px}
-.section-h::before{content:"❧";font-size:1.05rem;line-height:1;color:var(--coral);transform:rotate(-8deg)}
-.section-h::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--brass-soft),transparent)}
-.section-h span{font-family:var(--display);font-size:10.5px;letter-spacing:.22em;color:var(--brass);text-transform:uppercase;font-weight:600}
-.wrow{
-  display:grid;grid-template-columns:54px 300px 1fr;gap:28px;align-items:center;
-  border-top:0;border-bottom:1px solid rgba(176,138,79,.25);padding:28px 0;
-  transition:background .35s ease;border-radius:10px;
-}
-.wrow:hover{background:linear-gradient(90deg, rgba(255,255,255,.35), rgba(255,250,240,.12))}
-.wrow .no{font-family:var(--display);color:var(--coral);opacity:.9;font-size:13px;letter-spacing:.1em}
-.wrow .cover,.wrow img.cover{
-  width:100%;height:176px;object-fit:cover;border:1px solid rgba(176,138,79,.45)!important;
-  border-radius:4px!important;padding:5px;background:rgba(255,253,247,.9);
-  box-shadow:0 12px 30px rgba(90,68,35,.18), 0 0 0 1px rgba(255,255,255,.6) inset;
-  filter:saturate(.96) contrast(1.01);transition:transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s;
-}
-.wrow:hover .cover{transform:translateY(-2px) rotate(-.35deg);box-shadow:0 18px 42px rgba(90,68,35,.24)}
-.wrow h3{font-family:var(--serif);font-size:1.85rem;margin:0 0 4px;font-weight:700;letter-spacing:.02em}
-.wrow p{margin:0;color:var(--ink2)!important;font-size:.87rem;line-height:1.8;max-width:760px;font-family:var(--serif)}
-.wrow p[style],.wrow p.blurb{color:var(--muted)!important;font-size:.88rem!important}
-.wrow .tags{margin-top:9px}
-
-/* ---------- tags & chips ---------- */
-.tag{display:inline-block;border:1px solid rgba(176,138,79,.42)!important;color:var(--ink2)!important;border-radius:4px;
-  padding:2px 8px!important;font-family:var(--sans)!important;font-size:10.5px!important;letter-spacing:.05em;
-  margin:0 6px 5px 0;background:rgba(255,253,247,.55)!important}
-.tag.on{border-color:var(--coral)!important;color:#FFF9EF!important;background:var(--coral)!important}
-.chip{display:inline-block;border:1px solid var(--brass-soft);padding:2px 8px;margin:0 5px 5px 0;
-  font-size:10.5px;color:var(--muted);background:rgba(255,253,247,.5);border-radius:4px}
-.kicker{font-family:var(--display)!important;font-size:10px!important;letter-spacing:.24em!important;color:var(--brass)!important;text-transform:uppercase;font-weight:600}
-.sub{color:var(--muted)!important;font-size:.86rem;line-height:1.78;font-family:var(--serif)}
-
-/* ---------- acrylic panels / cards ---------- */
-.card{
-  position:relative;border:1px solid var(--brass-soft)!important;border-radius:14px!important;
-  padding:18px 18px!important;background:linear-gradient(155deg, rgba(255,252,244,.86), rgba(255,247,232,.58))!important;
-  box-shadow:0 12px 30px rgba(90,68,35,.08), inset 0 1px 0 rgba(255,255,255,.85)!important;
-  backdrop-filter:blur(12px);transition:transform .3s cubic-bezier(.2,.8,.2,1), box-shadow .3s;
-}
-.card:hover{transform:translateY(-2px);box-shadow:0 18px 42px rgba(90,68,35,.14), inset 0 1px 0 rgba(255,255,255,.9)!important}
-.card::before{content:"❧";position:absolute;right:14px;top:8px;left:auto;width:auto;height:auto;
-  border:0;font-size:14px;color:rgba(228,119,94,.42);pointer-events:none}
-.card::after{display:none!important}
-.card h3{font-family:var(--serif);font-size:1.08rem;font-weight:700}
-.panelbox,div[data-testid="stVerticalBlockBorderWrapper"]{
-  background:linear-gradient(160deg, rgba(255,252,244,.86), rgba(255,248,234,.62))!important;
-  border:1px solid var(--brass-soft)!important;border-radius:16px!important;padding:14px 16px!important;
-  margin-bottom:12px;box-shadow:0 12px 30px rgba(90,68,35,.08), inset 0 1px 0 rgba(255,255,255,.85)!important;
-  backdrop-filter:blur(12px);
-}
-.ph{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid rgba(176,138,79,.3)!important;padding-bottom:7px;margin-bottom:10px}
-.ph b{font-family:var(--display)!important;font-size:10px!important;letter-spacing:.2em!important;color:var(--coral2)!important;font-weight:600!important}
-.ph i{font-family:var(--old)!important;font-style:italic;font-size:.78rem!important;color:var(--muted)!important}
-.ph p,.ph span{display:inline;margin:0}
-
-/* ---------- world banner / book ---------- */
-.banner{position:relative;border:1px solid rgba(176,138,79,.55);overflow:hidden;border-radius:16px;min-height:260px;
-  background:#1d1712;box-shadow:0 20px 48px rgba(60,45,20,.2), inset 0 0 0 1px rgba(255,255,255,.07);margin-bottom:8px}
-.banner img{width:100%;height:300px;object-fit:cover;display:block;filter:saturate(.94) brightness(.86)}
-.banner .shade{position:absolute;inset:0;background:linear-gradient(90deg, rgba(24,18,12,.94) 0%, rgba(28,21,14,.68) 46%, rgba(35,26,17,.16) 100%)}
-.banner .txt{position:absolute;left:30px;bottom:24px;right:30px}
-.banner .kicker{color:var(--brass2)!important;letter-spacing:.26em}
-.banner h2{font-family:var(--serif);font-size:2.75rem;margin:.15rem 0 .3rem;color:#FFF7E8!important;text-shadow:0 3px 18px rgba(0,0,0,.55);font-weight:700}
-.banner .sub{color:#EADCC4!important;font-size:.92rem;font-family:var(--serif)}
-.banner .meta{position:absolute;right:24px;top:18px;font-family:var(--display);font-size:9.5px;letter-spacing:.22em;color:#E8D3AE}
-.banner .tags .tag{border-color:rgba(255,236,204,.35)!important;color:#F4E4C9!important;background:rgba(28,20,12,.38)!important}
-.banner.scene{min-height:170px}
-.banner.scene img{height:170px}
-.banner.scene .txt{bottom:14px;left:24px}
-.banner.scene h2{font-size:1.85rem;margin:.1rem 0 .2rem}
-.banner.scene .sub{font-size:.82rem}
-.banner.scene .tags{margin-top:6px!important}
-
-.book-txt p{font-family:var(--serif)!important;font-size:1.02rem!important;line-height:2.1!important;color:var(--ink2)!important;margin:.25rem 0 1rem;letter-spacing:.01em}
-.book-txt .lead{border-left:2px solid var(--coral)!important;padding-left:16px;color:var(--ink)!important;font-size:1.07rem!important}
-.fact{border:0!important;border-bottom:1px dashed rgba(176,138,79,.36)!important;background:transparent!important;padding:14px 0!important;margin:0!important}
-.fact b{color:var(--ink)!important;font-family:var(--serif);font-size:1.08rem;font-weight:700}
-.fact .why{color:var(--muted)!important;font-size:.85rem;line-height:1.8;margin-top:5px;font-family:var(--serif)}
-.loc{border-top:0!important;border-bottom:1px dashed rgba(176,138,79,.32)!important;padding:15px 0!important}
-.loc .nm{font-family:var(--serif);font-size:1.18rem;color:var(--ink);font-weight:700}
-.loc .ds{color:var(--muted);font-size:.85rem;line-height:1.75;font-family:var(--serif)}
-.loc .hk{color:var(--coral2);font-size:.8rem;font-style:italic;margin-top:4px;font-family:var(--serif)}
-.cast{display:flex;gap:12px;align-items:flex-start;border:0!important;border-bottom:1px dashed rgba(176,138,79,.3)!important;
-  background:transparent!important;padding:13px 0!important;margin:0!important}
-.av{width:38px!important;height:38px!important;border-radius:50%!important;display:flex;align-items:center;justify-content:center;
-  font-family:var(--serif);font-size:.96rem;color:#FFF9EF;flex:0 0 38px;font-weight:700;
-  box-shadow:0 0 0 2px rgba(255,253,247,.9), 0 0 0 3px rgba(176,138,79,.35), 0 4px 12px rgba(90,68,35,.18)}
-.cast .nm{font-family:var(--serif);font-size:.98rem;color:var(--ink);font-weight:700}
-.cast .rl{font-family:var(--display);font-size:9.5px;color:var(--coral2);letter-spacing:.08em}
-.cast .bio{font-size:.82rem;color:var(--muted);line-height:1.7;margin-top:3px;font-family:var(--serif)}
-
-/* ---------- scene ---------- */
-.scene-bar{display:flex;gap:14px;align-items:center;justify-content:space-between;border:1px solid var(--brass-soft);
-  background:rgba(255,252,244,.72);padding:10px 14px;margin-bottom:10px;border-radius:12px;
-  box-shadow:0 8px 22px rgba(90,68,35,.06);backdrop-filter:blur(10px)}
-.scene-bar .t{font-family:var(--serif);font-size:1.05rem;color:var(--ink);font-weight:700}
-.scene-bar .m{font-family:var(--display);font-size:9.5px;letter-spacing:.16em;color:var(--brass)}
-.partybar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--brass-soft);
-  background:rgba(255,252,244,.66);padding:9px 13px;margin:-2px 0 12px;border-radius:12px;backdrop-filter:blur(10px)}
-.partybar .lbl{font-family:var(--display);font-size:9.5px;letter-spacing:.2em;color:var(--coral2)}
-.pchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--brass-soft);
-  background:rgba(255,253,247,.72);padding:3px 9px 3px 4px;font-size:.76rem;color:var(--ink2);border-radius:20px}
-.pchip i{width:21px;height:21px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
-  font-style:normal;font-size:.66rem;color:#FFF9EF;font-weight:700;font-family:var(--serif)}
-.pchip em{font-style:normal;color:var(--muted);font-size:.66rem}
-.pchip.me{border-color:var(--coral)}
-.wmap{display:block;width:100%;max-width:680px;height:auto;border:1px solid var(--brass-soft);border-radius:12px;
-  background:#F7EFDE;box-shadow:inset 0 0 32px rgba(176,138,79,.1)}
-.wmap text{font-family:var(--sans);fill:#4A4134}
-.wmap .cap{font-size:1.7px;letter-spacing:.12em;fill:#8B7A60}
-.wmap-image{object-fit:contain;max-height:440px}
-.wmap-text{position:relative;padding:20px 24px 22px;background:linear-gradient(160deg,#FBF4E4,#F3E7CF);min-height:160px}
-.wmap-text .k{font-family:var(--display);font-size:9.5px;letter-spacing:.22em;color:var(--coral2);margin-bottom:10px}
-.wmap-text .tx{font-family:var(--serif);font-size:.92rem;line-height:1.95;color:var(--ink2);white-space:pre-wrap;word-break:break-word}
-.pempty{color:var(--faint)!important;font-size:.8rem;font-style:italic}
-.rev{border-left:2px solid var(--coral);padding:2px 0 2px 11px;margin-bottom:9px;font-size:.8rem;line-height:1.75}
-.rev b{color:var(--ink);font-weight:600}
-.rev.warn{border-left-color:var(--coral2)}
-.rev.warn b{color:var(--coral2)}
-.rev .s{color:var(--muted);display:block;font-size:.76rem;margin-top:2px}
-
-/* ---------- meters / items / memory ---------- */
-.meter{margin:9px 0}
-.meter .k{display:flex;justify-content:space-between;font-size:.78rem;color:var(--ink2);margin-bottom:4px;font-family:var(--serif)}
-.meter .bar{height:5px;background:rgba(176,138,79,.18);border-radius:3px;overflow:hidden}
-.meter .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--mint2),var(--brass2));border-radius:3px;
-  transition:width .6s cubic-bezier(.2,.8,.2,1)}
-.item{display:flex;justify-content:space-between;border-bottom:1px dashed rgba(176,138,79,.3);padding:7px 0;font-size:.82rem;color:var(--ink2)}
-.item .q{color:var(--coral2);font-size:.74rem}
-.empty{color:var(--faint)!important;font-size:.8rem;font-style:italic}
-.mem{font-size:.78rem;line-height:1.72;color:var(--ink2);border-left:2px solid var(--mint2);padding-left:10px;margin-bottom:8px;font-family:var(--serif)}
-.mem b{color:var(--coral2);font-weight:600}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
-
-/* ---------- inputs / forms / tabs / expander ---------- */
-input,textarea,[data-baseweb="select"]{font-family:var(--sans)!important}
-[data-testid="stTextInput"] input,[data-testid="stTextArea"] textarea{
-  background:rgba(255,253,247,.92)!important;color:var(--ink)!important;border:1px solid var(--brass-soft)!important;
-  border-radius:10px!important;box-shadow:inset 0 2px 4px rgba(90,68,35,.05)!important;
-}
-[data-testid="stTextInput"] input:focus,[data-testid="stTextArea"] textarea:focus{
-  border-color:var(--coral)!important;box-shadow:0 0 0 3px rgba(228,119,94,.14)!important
-}
-[data-baseweb="select"]>div{background:rgba(255,253,247,.92)!important;color:var(--ink)!important;
-  border-color:var(--brass-soft)!important;border-radius:10px!important}
-[data-baseweb="select"] svg{color:var(--muted)}
-div[data-testid="stForm"]{border:1px solid var(--brass-soft)!important;
-  background:linear-gradient(155deg, rgba(255,252,244,.82), rgba(255,247,232,.58))!important;
-  padding:20px!important;border-radius:16px!important;box-shadow:0 12px 30px rgba(90,68,35,.08)!important;backdrop-filter:blur(12px)}
-div[data-testid="stExpander"]{border:1px solid var(--brass-soft)!important;border-radius:12px!important;
-  background:rgba(255,252,244,.55)!important;overflow:hidden}
-div[data-testid="stExpander"] summary{font-family:var(--serif);color:var(--ink2)}
-.stTabs [data-baseweb="tab-list"]{gap:26px;border-bottom:1px solid var(--brass-soft)}
-.stTabs [data-baseweb="tab"]{color:var(--muted);font-size:.86rem;padding:8px 0;font-family:var(--serif)}
-.stTabs [aria-selected="true"]{color:var(--coral2)!important;font-weight:700}
-.stTabs [data-baseweb="tab-highlight"]{background:var(--coral)!important;height:2px}
-label,[data-testid="stWidgetLabel"] p{color:var(--ink2)!important;font-size:.82rem!important}
-[data-testid="stCaptionContainer"]{color:var(--muted)!important}
-[data-testid="stAlert"]{border-radius:12px!important;border:1px solid var(--brass-soft)!important;
-  background:rgba(255,250,238,.8)!important;color:var(--ink2)!important}
-div[data-testid="stPopover"] button{border:1px solid var(--brass-soft)!important;border-radius:10px!important;
-  background:rgba(255,252,244,.8)!important;color:var(--ink)!important}
-div[data-testid="stPopoverBody"]{background:#FFFDF7!important;border:1px solid var(--brass-soft)!important;
-  border-radius:14px!important;max-width:400px;padding:16px!important;box-shadow:0 18px 48px rgba(80,60,30,.2)!important}
-div[data-testid="stPopoverBody"]:has(.wmap){max-width:600px!important;min-width:500px!important}
-[data-testid="stChatInput"],[data-testid="stChatInput"] textarea{background:rgba(255,253,247,.9)!important;color:var(--ink)!important;border-color:var(--brass-soft)!important}
-
-/* ---------- plugin rows ---------- */
-.plrow{display:flex;gap:12px;align-items:flex-start;padding:13px 2px;border-bottom:1px dashed rgba(176,138,79,.32)}
-.plrow .pl-ico{font-size:1.1rem;line-height:1.5;width:24px;flex:0 0 24px;text-align:center}
-.plrow b{display:block;font-family:var(--serif);font-size:1rem;color:var(--ink);margin-bottom:2px}
-.plrow span{display:block;font-family:var(--serif);font-size:.82rem;line-height:1.7;color:var(--muted)}
-
-/* ---------- animation ---------- */
-@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
-@keyframes sheen{0%{background-position:120% 0,0 0}100%{background-position:-80% 0,0 0}}
-@keyframes breathe{0%{transform:scale(1) translateY(0)}100%{transform:scale(1.035) translateY(-6px)}}
-@keyframes twinkle{0%{opacity:.2}50%{opacity:.85}100%{opacity:.35}}
-@keyframes halo{0%,100%{box-shadow:0 0 0 3px rgba(228,119,94,.1),0 8px 20px rgba(160,90,60,.14)}50%{box-shadow:0 0 0 5px rgba(228,119,94,.18),0 10px 24px rgba(160,90,60,.2)}}
-.wrow{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
-.wrow:nth-of-type(2){animation-delay:.06s}
-.wrow:nth-of-type(3){animation-delay:.12s}
-.card{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
-@media (max-width:1120px){
-  .hero-grid{grid-template-columns:1fr;gap:24px}
-  .hero-spec{border-left:0;border-top:1px solid var(--brass-soft);padding:20px 0 0;background:none}
-  .hero::before{opacity:.3}
-  .wrow{grid-template-columns:38px 220px 1fr;gap:20px}
-  .wrow .cover,.wrow img.cover{height:136px}
-  .pagehead .ph-r{display:none}
-}
-@media (max-width:820px){
-  .block-container{padding:1.1rem 1.2rem 3rem}
-  .hero{padding:30px 24px 26px}
-  .wrow{grid-template-columns:30px 1fr}
-  .wrow .cover,.wrow img.cover{display:none}
-  .hero h1{font-size:2.5rem}
-}
-@media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
-}
-
-
-/* ---------- empty shelf & guide ---------- */
-.emptybig{padding:34px 38px 30px;border:1px solid var(--brass-soft);border-radius:20px;background:linear-gradient(150deg,rgba(255,253,247,.94),rgba(247,238,220,.86));box-shadow:0 18px 50px rgba(90,68,35,.08);margin:8px 0 18px;position:relative;overflow:hidden}
-.emptybig::after{content:"✦";position:absolute;right:26px;top:18px;font-size:20px;color:var(--brass);opacity:.45}
-.emptybig h2{font-size:2rem;margin:.35rem 0 .55rem;max-width:760px}
-.emptybig p.lead{font-size:1rem;line-height:1.95;color:var(--ink2);max-width:780px;margin:0}
-.startcard{margin-top:22px;padding:26px 30px 24px;border:1px solid var(--brass-soft);border-radius:20px;background:linear-gradient(150deg,rgba(255,253,247,.92),rgba(247,238,220,.8));box-shadow:0 14px 40px rgba(90,68,35,.07)}
-.startcard h2{font-size:1.75rem;margin:.35rem 0 .45rem}
-.startcard p.lead{color:var(--ink2);line-height:1.9;max-width:820px;margin:0}
-.startgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
-.startgrid>div{border:1px solid var(--brass-soft);border-radius:14px;padding:14px 16px;background:rgba(255,253,247,.6)}
-.startgrid span{display:block;font-family:var(--display);font-size:12px;letter-spacing:.16em;color:var(--coral2);margin-bottom:4px}
-.startgrid b{display:block;font-family:var(--serif);font-size:1rem;margin-bottom:3px}
-.startgrid em{font-style:normal;color:var(--muted);font-size:.82rem;line-height:1.7}
-.guide-hero{display:grid;grid-template-columns:1.2fr .9fr;gap:0;border:1px solid var(--brass-soft);border-radius:20px;overflow:hidden;background:rgba(255,253,247,.85);box-shadow:0 16px 48px rgba(90,68,35,.08);margin-bottom:24px}
-.guide-hero .gt{padding:30px 34px 26px}
-.guide-hero h1{font-size:2.15rem;line-height:1.35;margin:.35rem 0 .6rem}
-.guide-hero p{color:var(--ink2);line-height:1.95;margin:0}
-.guide-hero .gi{min-height:260px;background-size:cover;background-position:center}
-.guide-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px;align-items:start}
-.guide-toc{position:sticky;top:16px;border:1px solid var(--brass-soft);border-radius:16px;padding:14px 16px;background:rgba(255,253,247,.74)}
-.guide-toc b{display:block;font-family:var(--display);font-size:11px;letter-spacing:.16em;color:var(--coral2);margin-bottom:8px}
-.guide-toc a{display:block;padding:5px 0;font-size:.86rem;color:var(--ink2)!important;text-decoration:none;border-bottom:1px dashed rgba(176,138,79,.25)}
-.guide-toc a:last-child{border-bottom:none}
-.guide-toc a:hover{color:var(--coral2)!important}
-.guide-chapter{margin:0 0 30px;scroll-margin-top:16px}
-.guide-chapter .ch-no{font-family:var(--display);font-size:12px;letter-spacing:.18em;color:var(--coral2)}
-.guide-chapter h2{font-size:1.55rem;margin:.2rem 0 .7rem;border-bottom:1px solid var(--brass-soft);padding-bottom:8px}
-.guide-chapter p{line-height:1.95;color:var(--ink2);margin:.55rem 0}
-.guide-chapter ul{margin:.45rem 0 .8rem;padding-left:1.2rem}
-.guide-chapter li{line-height:1.9;color:var(--ink2);margin:.2rem 0}
-.guide-fig{margin:14px 0 18px;border:1px solid var(--brass-soft);border-radius:14px;overflow:hidden;background:rgba(255,253,247,.75)}
-.guide-fig img{display:block;width:100%;height:auto;max-height:360px;object-fit:cover}
-.guide-fig figcaption{padding:8px 14px;font-size:.78rem;color:var(--muted);border-top:1px solid var(--brass-soft);background:rgba(247,238,220,.55)}
-.guide-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:12px 0 16px}
-.guide-cards>div{border:1px solid var(--brass-soft);border-radius:12px;padding:13px 15px;background:rgba(255,253,247,.62)}
-.guide-cards b{display:block;font-family:var(--serif);margin-bottom:3px}
-.guide-cards span{font-size:.84rem;color:var(--muted);line-height:1.75}
-.guide-chapter code{font-family:Consolas,'Courier New',monospace;font-size:.84em;background:rgba(176,138,79,.12);padding:1px 5px;border-radius:4px}
-.guide-tip{border-left:3px solid var(--mint2);background:rgba(156,201,179,.14);border-radius:0 12px 12px 0;padding:11px 15px;margin:12px 0;line-height:1.85;font-size:.88rem;color:var(--ink2)}
-.guide-warn{border-left:3px solid var(--coral);background:rgba(228,119,94,.1);border-radius:0 12px 12px 0;padding:11px 15px;margin:12px 0;line-height:1.85;font-size:.88rem;color:var(--ink2)}
-.guide-step{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--brass-soft);border-radius:14px;padding:16px 18px;background:rgba(255,253,247,.68);margin-bottom:12px}
-.guide-step .sn{flex:0 0 38px;height:38px;border-radius:50%;background:var(--coral);color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:14px}
-.guide-step h3{margin:0 0 4px;font-size:1.06rem}
-.guide-step p{margin:0;color:var(--ink2);line-height:1.85;font-size:.9rem}
-.guide-step .tags{margin-top:8px}
-@media(max-width:900px){.guide-layout{grid-template-columns:1fr}.guide-toc{position:static}.guide-hero{grid-template-columns:1fr}.startgrid{grid-template-columns:1fr}.guide-cards{grid-template-columns:1fr}}
-/* ---------- v1.0.5: first-run, scene tabs, memory ---------- */
-.hero.hero-compact{padding:26px 42px 24px;margin-bottom:14px}
-.hero.hero-compact .hero-grid{gap:32px}
-.hero.hero-compact h1{font-size:clamp(2.15rem,3.4vw,3.0rem);margin:.16rem 0 .48rem}
-.hero.hero-compact h1 .hl{padding-bottom:9px}
-.hero.hero-compact p{line-height:1.82;font-size:.94rem;max-width:650px}
-.hero.hero-compact .hero-quote{display:none}
-.hero.hero-compact .hero-spec{padding:12px 16px 12px 22px}
-.hero.hero-compact .hr-row{padding:6px 0}
-.hero.hero-compact .hr-note{margin-top:8px}
-.startcard.compact{margin-top:0;padding:17px 24px 15px;border-radius:16px}
-.startcard.compact h2{font-size:1.34rem;margin:.22rem 0 .28rem}
-.startcard.compact p.lead{line-height:1.75;font-size:.9rem}
-.startcard.compact .startgrid{margin-top:11px;gap:10px}
-.startcard.compact .startgrid>div{padding:9px 13px}
-.startcard.compact .startgrid b{font-size:.95rem}
-.startcard.compact .startgrid em{font-size:.77rem;line-height:1.55}
-.modechip{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid var(--brass-soft);background:rgba(255,252,244,.8);font-family:var(--display);font-size:9px;letter-spacing:.14em;color:var(--muted);margin-right:8px;white-space:nowrap}
-.modechip.on{border-color:rgba(90,150,120,.45);color:#3E7A5C;background:rgba(156,201,179,.18)}
-.mcard{border:1px solid var(--brass-soft);border-radius:12px;padding:10px 13px;background:rgba(255,253,247,.72);margin:0 0 8px}
-.mcard-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.mcard-top b{font-family:var(--serif);font-size:1.02rem;color:var(--coral2);font-variant-numeric:tabular-nums}
-.mcard-top span{font-family:var(--display);font-size:9.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
-.mcard-sum{font-family:var(--serif);color:var(--ink2);line-height:1.8;font-size:.9rem;margin-top:4px}
-/* ---------- v1.0.5: scene main tabs ---------- */
-.scene-panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:2px 0 10px;flex-wrap:wrap}
-.scene-panel-head .kicker{margin:0}
-.scene-panel-head .sub{margin:0}
-/* ---------- v1.0.6: HCI — 输入框首屏可见 ---------- */
-.st-key-scene-chat [data-testid="stElementContainer"]{flex:0 0 clamp(250px,calc(100vh - 640px),560px)!important;height:clamp(250px,calc(100vh - 640px),560px)!important}
-[data-testid="InputInstructions"]{display:none!important}
-.mem-card{display:flex;gap:12px;border:1px solid var(--brass-soft);border-radius:12px;padding:11px 14px;background:rgba(255,253,247,.78);margin-bottom:8px;box-shadow:0 3px 10px rgba(120,90,50,.04)}
-.mem-rank{font-family:var(--display);font-size:10px;letter-spacing:.08em;color:var(--brass);padding-top:3px;min-width:22px}
-.mem-body{flex:1;min-width:0}
-.mem-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:4px}
-.mem-top b{font-family:var(--serif);font-size:1.05rem;color:var(--coral2);font-variant-numeric:tabular-nums}
-.mem-pill{font-size:.68rem;color:var(--muted);border:1px solid var(--brass-soft);border-radius:999px;padding:1px 8px;background:rgba(255,255,255,.45);white-space:nowrap}
-.mem-loc{font-size:.72rem;color:var(--faint);margin-left:auto;white-space:nowrap}
-.mem-sum{font-family:var(--serif);color:var(--ink2);line-height:1.8;font-size:.92rem}
-.mem-bar{height:3px;border-radius:999px;background:rgba(176,138,79,.14);margin-top:8px;overflow:hidden}
-.mem-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--coral));border-radius:999px}
-.tl-item{border-left:2px solid rgba(176,138,79,.35);padding:2px 0 10px 14px;margin-left:6px;position:relative}
-.tl-item::before{content:"";position:absolute;left:-5px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 3px rgba(255,253,247,.9)}
-.tl-top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-family:var(--display);font-size:9.5px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
-.tl-top b{color:var(--coral2);font-size:10px}
-.tl-text{font-family:var(--serif);color:var(--ink2);line-height:1.75;font-size:.9rem;margin-top:2px}
-.mod-panel{border:1px solid rgba(201,89,66,.34);border-radius:14px;padding:15px 18px 14px;background:linear-gradient(155deg,rgba(255,248,238,.96),rgba(250,235,219,.7));margin-bottom:12px}
-.mod-panel h3{font-family:var(--display);font-size:1.35rem;margin:2px 0 4px;color:var(--ink)}
-.mod-meta{font-family:var(--display);font-size:9.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
-.mod-pitch{font-family:var(--serif);line-height:1.85;color:var(--ink2);font-size:.94rem}
-.act-row{display:flex;gap:10px;padding:7px 0;border-top:1px dashed rgba(176,138,79,.24)}
-.act-row b{font-family:var(--display);font-size:10px;letter-spacing:.08em;color:var(--coral2);white-space:nowrap;padding-top:2px}
-.act-row span{font-family:var(--serif);color:var(--ink2);line-height:1.7;font-size:.88rem}
-.mod-sub{font-family:var(--display);font-size:9.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin:12px 0 4px}
-.hook-list{margin:0;padding-left:18px;font-family:var(--serif);color:var(--ink2);line-height:1.75;font-size:.88rem}
-.reward-line{font-family:var(--serif);color:var(--ink2);font-size:.88rem;margin-top:6px}
-.inv-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px dashed rgba(176,138,79,.24);padding:8px 2px;font-family:var(--serif);color:var(--ink2)}
-.inv-row b{font-weight:600}
-.inv-row .q{color:var(--muted);font-size:.8rem}
-
-/* ---------- v1.0.7: 记忆工作台 / 可恢复错误卡 ---------- */
-.mem-wb-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:20px 0 4px;padding-top:15px;border-top:1px solid var(--brass-soft)}
-.mem-wb-sum{font-family:var(--serif);font-size:.95rem;line-height:1.85;color:var(--ink2);padding:4px 2px 10px}
-.mem-wb-meta{font-family:var(--display);font-size:9px;letter-spacing:.12em;color:var(--muted)}
-.err-card{border:1px solid rgba(201,89,66,.5);border-radius:14px;padding:22px 26px;background:linear-gradient(155deg,rgba(255,249,238,.96),rgba(250,232,216,.8));margin:18px 0}
-.err-card .err-k{font-family:var(--display);font-size:9.5px;letter-spacing:.2em;color:var(--coral2);text-transform:uppercase;margin-bottom:4px}
-.err-card h3{margin:.2rem 0 .5rem}
-.err-card p{font-family:var(--serif);color:var(--ink2);line-height:1.8;margin:0}
-
-/* ---------- v2.0: 对话 / 单框创作 / 剧本 / 分层地图 / 时间 ---------- */
-.dlg-card{border:1px solid var(--brass-soft);border-radius:14px;padding:14px 18px;background:rgba(255,253,247,.8);margin-bottom:10px}
-.dlg-card h3{margin:.1rem 0 .25rem;font-family:var(--display);font-size:1.25rem}
-.dlg-meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-.dlg-step{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
-.dlg-step span{font-family:var(--display);font-size:9px;letter-spacing:.1em;padding:4px 9px;border-radius:999px;border:1px solid var(--brass-soft);color:var(--muted);background:rgba(255,252,244,.7)}
-.dlg-step span.on{border-color:var(--coral);color:var(--coral2);background:rgba(201,89,66,.08)}
-.dlg-step span.done{border-color:rgba(90,150,120,.4);color:#3E7A5C;background:rgba(156,201,179,.18)}
-.script-card{border:1px solid var(--brass-soft);border-radius:12px;padding:12px 15px;background:rgba(255,253,247,.74);margin-bottom:8px}
-.script-card .sc-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
-.script-card b{font-family:var(--display);font-size:1.12rem;color:var(--ink)}
-.script-card .sc-meta{font-family:var(--display);font-size:9px;letter-spacing:.1em;color:var(--muted)}
-.script-card .sc-pitch{font-family:var(--serif);color:var(--ink2);line-height:1.75;font-size:.9rem;margin-top:4px}
-.perm-line{font-family:var(--display);font-size:9.5px;letter-spacing:.06em;color:var(--muted);margin-top:6px}
-.time-strip{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
-.time-chip{font-family:var(--display);font-size:9.5px;letter-spacing:.08em;border:1px solid var(--brass-soft);border-radius:999px;padding:3px 10px;background:rgba(255,252,244,.75);color:var(--ink2)}
-.map-layers{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
-.map-legend{display:flex;gap:10px;flex-wrap:wrap;font-family:var(--display);font-size:9px;letter-spacing:.06em;color:var(--muted);margin-top:4px}
-.map-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
-.locked{opacity:.38}
-@media (max-width:900px){.hero{padding:30px 26px 28px}.hero-grid{grid-template-columns:1fr;gap:22px}.startgrid{grid-template-columns:1fr}}
-</style>"""
 
 
 def _save_ui_prefs() -> None:
@@ -893,11 +269,78 @@ def _ui_prefs_css() -> str:
         out.append("html{font-size:17.4px}")
     if motion == "reduce":
         out.append("*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}")
+        out.append(".stApp .ch{opacity:1!important;transform:none!important;filter:none!important}")
+        out.append('.stApp .hero .script,.stApp div[data-testid="stButton"]>button p::before{clip-path:none!important;opacity:1!important}')
+        out.append('.stApp div[data-testid="stButton"]>button p::after{clip-path:none!important}')
+        out.append('.stApp div[data-testid="stButton"]>button::after{display:none!important}')
     return "\n".join(out)
 
 
-_css_parts = CSS.rsplit("</style>", 1)
-st.markdown(_css_parts[0] + _ui_prefs_css() + "\n</style>" + _css_parts[1] if len(_css_parts) == 2 else CSS, unsafe_allow_html=True)
+# 大段 CSS 放在 static/world/book.css，便于单独阅读与修改；
+# 这里读取后内联注入（Streamlit 的静态服务对 .css 返回 text/plain，<link> 会被浏览器拒绝）。
+# 少量随用户偏好变化的规则仍由 _ui_prefs_css() 动态生成。
+BOOK_CSS_URL = "/app/static/world/book.css"
+_BOOK_CSS_FILE = Path(__file__).resolve().parent / "static" / "world" / "book.css"
+
+
+@lru_cache(maxsize=1)
+def _book_css_text() -> str:
+    """读取书页主题（一次读取，进程内缓存）。"""
+    return _BOOK_CSS_FILE.read_text(encoding="utf-8")
+
+
+def _book_styles() -> None:
+    """挂载书页主题样式与用户偏好覆盖。"""
+    st.markdown("<style>" + _book_css_text() + "</style>", unsafe_allow_html=True)
+    st.markdown("<style>" + _ui_prefs_css() + "</style>", unsafe_allow_html=True)
+
+
+_book_styles()
+
+
+def _type_chars(text: str, start: float = 0.08, step: float = 0.05) -> str:
+    """把文字拆成逐字显形的 span（报纸书页式的打字机入场）。"""
+    out = []
+    for i, ch in enumerate(str(text)):
+        if ch == " ":
+            out.append("&nbsp;")
+        elif ch == "\n":
+            out.append("<br>")
+        else:
+            out.append('<span class="ch" style="animation-delay:%.2fs">%s</span>' % (start + i * step, esc(ch)))
+    return "".join(out)
+
+
+def _book_motion() -> None:
+    """只在本次会话首次进入时播放逐字 / 钢笔入场，之后保持静止。
+
+    早先的纸面遮罩会在 Streamlit 重跑的空档盖住旧页、再淡出，造成切换时「白一下」和
+    额外等待；现在不盖任何整屏遮罩：首次入场计时结束后给 html 加 nv-rest，用户一点按钮
+    也立刻进入静止态，页面切换只让 Streamlit 自己替换内容。
+    """
+    components.html(r"""<script>
+(function(){
+  try{
+    var P = window.parent, D = P.document;
+    D.documentElement.setAttribute('data-nv-motion','1');
+    function rest(){ D.documentElement.classList.add('nv-rest'); }
+    try{
+      if(P.sessionStorage.getItem('nv-intro-seen') === '1'){
+        rest();
+      }else{
+        P.sessionStorage.setItem('nv-intro-seen','1');
+        P.setTimeout(rest, 2900);
+      }
+    }catch(e){ rest(); }
+    if (P.__nvQuietBound) return;
+    P.__nvQuietBound = true;
+    D.addEventListener('click', function(ev){
+      var el = ev.target;
+      if (el && el.closest && el.closest('button')) rest();
+    }, true);
+  }catch(e){}
+})();
+</script>""", height=0)
 
 
 def sidebar_nav() -> None:
@@ -940,9 +383,9 @@ def topbar() -> None:
     bits.append("PLUGINS " + str(len(wc.PLUGINS)).zfill(2))
     bits.append("EVENT-SOURCED")
     st.markdown(
-        '<div class="pagehead"><div class="ph-t"><b>' + esc(label + world_name) +
-        '</b><span>WORLDBOOK ENGINE / D&amp;D</span></div>'
-        '<div class="ph-r">' + " · ".join(bits) + '</div></div>', unsafe_allow_html=True)
+        '<div class="pagehead"><div class="ph-t"><b>' + _type_chars(label + world_name, 0.02, 0.055) +
+        '</b><span>' + _type_chars("WORLDBOOK ENGINE / D&D", 0.08, 0.022) + '</span></div>'
+        '<div class="ph-r">' + _type_chars(" · ".join(bits), 0.2, 0.012) + '</div></div>', unsafe_allow_html=True)
 
 
 def back(label: str, page: str, **kw) -> None:
@@ -977,6 +420,22 @@ def _rows(text: str, n: int) -> list[list[str]]:
 # =====================================================================
 # 一、世界大厅
 # =====================================================================
+_PLUGIN_ICON_DIR = ROOT / "static" / "world" / "icons"
+_PLUGIN_ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII")
+
+
+def plugin_icon_html(pl: dict, idx: int) -> str:
+    """Plugin bookmark frame: use static/world/icons/<id>.{svg,png,webp} when the author supplies one."""
+    pid = str(pl.get("id") or "")
+    if pid:
+        for ext in ("svg", "png", "webp"):
+            if (_PLUGIN_ICON_DIR / (pid + "." + ext)).is_file():
+                return ('<span class="pl-frame has-art"><img src="/app/static/world/icons/' + esc(pid) + "." + ext +
+                        '" alt="' + esc(pl.get("name", "")) + '"></span>')
+    roman = _PLUGIN_ROMAN[idx] if idx < len(_PLUGIN_ROMAN) else str(idx + 1)
+    return '<span class="pl-frame" aria-hidden="true"><i>' + roman + '</i></span>'
+
+
 def page_hall() -> None:
     empty = not wc.WORLDS
     if empty:
@@ -984,7 +443,7 @@ def page_hall() -> None:
             '<div class="hero hero-compact"><div class="hero-grid"><div>'
             '<div class="script">A Library of Imagined Worlds</div>'
             '<div class="kicker">01 — THE FIRST SHELF / 第一本书</div>'
-            '<h1>写下第一本，<br><span class="hl">再走进去。</span></h1>'
+            '<h1>' + _type_chars("写下第一本，", .16, .07) + '<br><span class="hl">' + _type_chars("再走进去。", .62, .07) + '</span></h1>'
             '<p>书架上还没有书。写下一座城、一条规矩、一个你想带进去的人——然后让引擎替你记住之后发生的每一件事。谁在掌权，谁在暗处记账，哪一句话会在第三幕要你的命，都会留在书脊里。</p>'
             '</div><div class="hero-spec">'
             '<div class="hr-row"><span>ENGINE / 引擎</span><b>v' + APP_VERSION + '</b></div>'
@@ -996,7 +455,7 @@ def page_hall() -> None:
         st.markdown(
             '<div class="startcard compact">'
             '<div class="kicker">THE FIRST SHELF / 第一本书</div>'
-            '<h2>书架上还没有书，正好由你来写第一本。</h2>'
+            '<h2>' + _type_chars("书架上还没有书，正好由你来写第一本。", .5, .045) + '</h2>'
             '<p class="lead">引擎已经装好：六栏世界书、D20 判定、角色卡、模组、插件与事件记忆都在。'
             '写下一个地方，带一个人走进去；关掉程序再回来，他们仍然记得。</p>'
             '<div class="startgrid">'
@@ -1024,7 +483,7 @@ def page_hall() -> None:
             '<div class="hero"><div class="hero-grid"><div>'
             '<div class="script">A Library of Imagined Worlds</div>'
             '<div class="kicker">01 — WORLD SELECT / 书架</div>'
-            '<h1>挑一本书，<br><span class="hl">再走进去。</span></h1>'
+            '<h1>' + _type_chars("挑一本书，", .16, .07) + '<br><span class="hl">' + _type_chars("再走进去。", .52, .07) + '</span></h1>'
             '<p>这不是一间聊天室，而是一座有年表、有势力、有规矩的藏书楼。每一个世界都是一本厚书：谁在掌权，谁在暗处记账，哪一条规矩会在第三幕要你的命，全都写在纸页上。你带着自己的角色走进去，说过的话、欠下的人情、结下的仇怨，都会被同一套记忆引擎逐条记下——关掉页面再回来，他们仍然认得你。</p>'
             '<div class="hero-quote">“Every world is a book; every choice, a page.”</div>'
             '</div><div class="hero-spec">'
@@ -1040,7 +499,7 @@ def page_hall() -> None:
                     '<span>02&nbsp; 选一张角色卡，或当场自己写一个</span>'
                     '<span>03&nbsp; 挑个地点走进去，说第一句话</span></div>',
                     unsafe_allow_html=True)
-        cta = st.columns([1, 4])[0]
+        cta = st.columns([1.55, 3.45])[0]
         with cta:
             if st.button("创建一本世界 →", key="hall-create", type="primary", use_container_width=True):
                 SS.kind = "worldbook"
@@ -1049,14 +508,11 @@ def page_hall() -> None:
         with c1:
             section("AVAILABLE WORLDS / " + str(len(wc.WORLDS)) + " 本已开放")
             for idx, w in enumerate(wc.WORLDS, start=1):
-                cover = cover_uri(w["id"])
                 rounds = engine(w["id"]).messages()
                 rnd = sum(1 for m in rounds if m.get("role") == "user")
-                img = ('<img class="cover" src="' + cover + '" alt="">') if cover else \
-                      '<div class="cover" style="display:flex;align-items:center;justify-content:center;color:#7a6a52">封面待生成</div>'
                 st.markdown(
-                    '<div class="wrow"><div class="no">' + str(idx).zfill(2) + '</div>' + img +
-                    '<div><h3>' + esc(w["name"]) + '</h3>'
+                    '<div class="wrow"><div class="no">' + str(idx).zfill(2) + '</div>' +
+                    '<div><h3>' + _type_chars(w["name"], .2, .055) + '</h3>'
                     '<p>' + esc(w["subtitle"]) + '</p>'
                     '<div class="tags">' + "".join('<span class="tag">' + esc(t) + '</span>' for t in w["tags"]) +
                     '<span class="tag">传说 ' + str(len(w["worldbook"].get("lore", []))) + ' 条</span>'
@@ -1096,12 +552,12 @@ def page_hall() -> None:
                 go("chars")
 
     section("PLUGINS / 官方 " + str(len(wc.PLUGINS)) + " 件")
-    st.markdown('<div class="sub" style="margin:-4px 0 8px">8 件插件随引擎出厂，在场景或世界书的设置里逐项开关：地图、时间、物品栏、角色面板、记忆、关系、模型与叙事。它们不占独立页面，只在需要时出现。</div>',
+    st.markdown('<div class="sub" style="margin:-4px 0 8px">八件插件随引擎出厂：物品栏、地图、角色面板、世界输入、时线、动态视觉、人味语感与时间。在场景或世界书的设置里逐项开关，它们不占独立页面，只在需要时出现；卡片上的框位留给作者亲手设计的图标。</div>',
                 unsafe_allow_html=True)
     cols = st.columns(2)
     for i, pl in enumerate(wc.PLUGINS):
         with cols[i % len(cols)]:
-            st.markdown('<div class="plrow"><div class="pl-ico">' + pl["icon"] +
+            st.markdown('<div class="plrow"><div class="pl-ico">' + plugin_icon_html(pl, i) +
                         '</div><div><b>' + esc(pl["name"]) + '</b><span>' + esc(pl["desc"]) + '</span></div></div>',
                         unsafe_allow_html=True)
 
@@ -1131,32 +587,25 @@ def page_worlds() -> None:
             st.markdown('<div class="sub" style="padding-top:9px">不知道写什么？教程里有一份可以直接照着填的示例。</div>', unsafe_allow_html=True)
         return
     for w in wc.WORLDS:
-        cover = cover_uri(w["id"])
-        c1, c2 = st.columns([1.1, 2.6])
-        with c1:
-            if cover:
-                st.markdown('<img class="cover" style="width:100%;height:150px" src="' + cover + '" alt="">',
-                            unsafe_allow_html=True)
-        with c2:
-            st.markdown('<div class="kicker">WORLD FILE / ' + w["id"].upper() + '</div>'
-                        '<h3 style="margin:.15rem 0 .2rem">' + esc(w["name"]) + '</h3>'
-                        '<div class="sub">' + esc(w["subtitle"]) + ' · ' + esc(w["era"]) + '</div>'
-                        '<div class="tags">' + "".join('<span class="tag">' + esc(t) + '</span>' for t in w["tags"]) +
-                        '<span class="tag">' + str(len(w["worldbook"].get("lore", []))) + ' 条传说</span>'
-                        '<span class="tag">' + str(_location_count(w)) + ' 处地点</span>'
-                        '<span class="tag">' + str(len(w["npcs"])) + ' 名 NPC</span>'
-                        '<span class="tag">' + str(len(w.get("companions", []))) + ' 名同行</span>' +
-                        ('<span class="tag" style="border-color:var(--brass);color:var(--coral2)">社区 · ' +
-                         esc(w.get("author") or "无名旅人") + '</span>' if w.get("custom") else "") +
-                        '</div>',
-                        unsafe_allow_html=True)
-            b1, b2, _ = st.columns([1.1, 1.1, 2.6])
-            with b1:
-                if st.button("打开世界书 →", key="plaza-" + w["id"], use_container_width=True):
-                    go("world", w=w["id"])
-            with b2:
-                if st.button("开启对话", key="enter-" + w["id"], use_container_width=True):
-                    go("dialogue", w=w["id"])
+        st.markdown('<div class="kicker">WORLD FILE / ' + w["id"].upper() + '</div>'
+                    '<h3 style="margin:.15rem 0 .2rem;font-size:1.7rem">' + _type_chars(w["name"], .15, .055) + '</h3>'
+                    '<div class="sub">' + esc(w["subtitle"]) + ' · ' + esc(w["era"]) + '</div>'
+                    '<div class="tags">' + "".join('<span class="tag">' + esc(t) + '</span>' for t in w["tags"]) +
+                    '<span class="tag">' + str(len(w["worldbook"].get("lore", []))) + ' 条传说</span>'
+                    '<span class="tag">' + str(_location_count(w)) + ' 处地点</span>'
+                    '<span class="tag">' + str(len(w["npcs"])) + ' 名 NPC</span>'
+                    '<span class="tag">' + str(len(w.get("companions", []))) + ' 名同行</span>' +
+                    ('<span class="tag" style="border-color:var(--brass);color:var(--coral2)">社区 · ' +
+                     esc(w.get("author") or "无名旅人") + '</span>' if w.get("custom") else "") +
+                    '</div>',
+                    unsafe_allow_html=True)
+        b1, b2, _ = st.columns([1.1, 1.1, 2.6])
+        with b1:
+            if st.button("打开世界书 →", key="plaza-" + w["id"], use_container_width=True):
+                go("world", w=w["id"])
+        with b2:
+            if st.button("开启对话", key="enter-" + w["id"], use_container_width=True):
+                go("dialogue", w=w["id"])
         st.markdown('<hr>', unsafe_allow_html=True)
 
 
@@ -1172,14 +621,9 @@ def page_world() -> None:
     w = world_meta(wid)
     book = w["worldbook"]
     back("世界书广场", "worlds")
-    cover = cover_uri(wid)
-    img = ('<img src="' + cover + '" alt="">') if cover else ""
-    _bstyle = (' style="background:linear-gradient(118deg,' + _accent_color(w) +
-               ' 0%,#3a2b1f 48%,#1d1712 100%)"') if not cover else ""
-    st.markdown('<div class="banner"' + _bstyle + '>' + img +
-                '<div class="shade"></div><div class="meta">WORLD FILE / ' + wid.upper() + '</div>'
+    st.markdown('<div class="banner"><div class="meta">WORLD FILE / ' + wid.upper() + '</div>'
                 '<div class="txt"><div class="kicker">' + esc(w["era"]) + '</div>'
-                '<h2>' + esc(w["name"]) + '</h2>'
+                '<h2>' + _type_chars(w["name"], .12, .06) + '</h2>'
                 '<div class="sub">' + esc(w["subtitle"]) + '</div>'
                 '<div class="tags" style="margin-top:8px">' +
                 "".join('<span class="tag">' + esc(t) + '</span>' for t in w["tags"]) +
@@ -1223,15 +667,15 @@ def page_world() -> None:
         if "history" in _tabmap:
             with _tabmap["history"]:
                 st.markdown("".join(
-                    '<div class="fact"><b>' + esc(h.get("when", "未记年")) + '</b><div class="why">' +
-                    esc(h.get("what", "")) + '</div></div>' for h in (book.get("history") or [])),
+                    '<div class="fact"><b>' + esc((h.get("when", "未记年") if isinstance(h, dict) else "未记年")) + '</b><div class="why">' +
+                    esc((h.get("what", "") if isinstance(h, dict) else str(h))) + '</div></div>' for h in (book.get("history") or [])),
                     unsafe_allow_html=True)
         if "factions" in _tabmap:
             with _tabmap["factions"]:
                 st.markdown("".join(
-                    '<div class="fact"><b>' + esc(f.get("name", "")) + '</b> <span class="chip">' +
-                    esc(f.get("stance", "")) + '</span>'
-                    '<div class="why">' + esc(f.get("desc", "")) + '</div></div>'
+                    '<div class="fact"><b>' + esc((f.get("name", "") if isinstance(f, dict) else str(f))) + '</b> <span class="chip">' +
+                    esc((f.get("stance", "") if isinstance(f, dict) else "")) + '</span>'
+                    '<div class="why">' + esc((f.get("desc", "") if isinstance(f, dict) else "")) + '</div></div>'
                     for f in (book.get("factions") or [])), unsafe_allow_html=True)
         with _tabmap["locations"]:
             _real_locs = wc.locations_without_placeholder(w)
@@ -1495,187 +939,7 @@ def page_chars() -> None:
 
 
 # =====================================================================
-# 四、规则书
-# =====================================================================
-def page_rules() -> None:
-    section("RULESET PLAZA / 规则书")
-    publish_entry("发布规则", "ruleset")
-    st.markdown('<div class="sub" style="color:var(--muted);font-size:.86rem;margin-bottom:12px">'
-                '规则书决定怎么判定成败。换规则不动世界，也不清存档，从下一回合起按新规则裁定。</div>',
-                unsafe_allow_html=True)
-    cur = profile()["ruleset"]
-    for r in wc.RULESETS:
-        on = (r["id"] == cur)
-        st.markdown('<div class="card" style="border-left:3px solid ' +
-                    ("var(--coral)" if on else "var(--brass)") + '">'
-                    '<div class="kicker">' + ("当前使用 · " if on else "") + esc(r["tag"]) +
-                    (' · 社区 · ' + esc(r.get("author") or "无名旅人") if r.get("custom") else "") + '</div>'
-                    '<h3>' + esc(r["name"]) + '</h3>'
-                    '<div class="sub">' + esc(r["desc"]) + '</div>'
-                    '<div style="margin-top:8px">' + "".join(
-                        '<p class="sub" style="font-size:.82rem;margin:.25rem 0">· ' + esc(b) + '</p>'
-                        for b in r["bullets"]) + '</div></div>', unsafe_allow_html=True)
-        if not on:
-            if st.button("改用这套规则", key="rule-" + r["id"]):
-                p = profile()
-                p["ruleset"] = r["id"]
-                SS.profile = wc.save_profile(p)
-                st.rerun()
-        st.write("")
-
-
-# =====================================================================
-# 五、模组
-# =====================================================================
-def page_mods() -> None:
-    _wids = [w["id"] for w in wc.WORLDS]
-    if not _wids:
-        section("MODULES / 模组")
-        st.markdown('<div class="emptybig"><div class="kicker">MODULE PLAZA / 还没有舞台</div>'
-                    '<h2>模组要挂在一本世界书下。</h2>'
-                    '<p class="lead">模组是一段搭好骨架的故事线：动机、三幕、钩子与报酬。先写一本世界书，'
-                    '再回来给它写一个模组；进场时 DM 会顺着三幕往下推。</p></div>', unsafe_allow_html=True)
-        e1, e2, _ = st.columns([1.25, 1.1, 2.4])
-        with e1:
-            if st.button("先写一本世界书 →", key="mods-empty-world", type="primary", use_container_width=True):
-                go("create", kind="worldbook")
-        with e2:
-            if st.button("看新手教程", key="mods-empty-tutorial", use_container_width=True):
-                go("tutorial")
-        return
-    wid = SS.get("w") or _wids[0]
-    if wid not in wc.WORLD_INDEX:
-        wid = _wids[0]
-    wbook = world_meta(wid)
-    back("回到《" + wbook["name"] + "》世界书", "world", w=wid)
-    section("MODULES / " + wbook["name"] + " · 模组")
-    publish_entry("发布模组", "module")
-    if len(_wids) > 1:
-        pick = st.selectbox("当前世界书", _wids, index=_wids.index(wid),
-                            format_func=lambda x: wc.WORLD_INDEX[x]["name"], key="mods-world")
-        if pick != wid:
-            SS.w = pick
-            SS.module = ""
-            st.rerun()
-    st.markdown('<div class="sub" style="color:var(--muted);font-size:.86rem;margin-bottom:10px">'
-                '模组是依附在某本世界书下的一段故事线：动机、三幕、报酬都写好了。以它开局，DM 会顺着三幕推；'
-                '你也可以改，或者中途把它放下。切换上面的世界书，就能看到那本书自己的模组。</div>',
-                unsafe_allow_html=True)
-    items = [m for m in wc.MODULES if m["world"] == wid]
-    if not items:
-        st.markdown('<div class="empty">这本世界还没有模组。你可以去「创作」页写一个，发布后会出现在这里。</div>',
-                    unsafe_allow_html=True)
-    for m in items:
-        w = world_meta(m["world"]) if m["world"] in wc.WORLD_INDEX else wc.WORLDS[0]
-        st.markdown('<div class="card" style="margin-bottom:12px">'
-                    '<div style="display:flex;justify-content:space-between;gap:10px">'
-                    '<div><div class="kicker">' + esc(w["name"]) + ' / ' + esc(m["level"]) +
-                    (' · 社区 · ' + esc(m.get("author") or "无名旅人") if m.get("custom") else "") + '</div>'
-                    '<h3>' + esc(m["title"]) + '</h3></div>'
-                    '<div class="sub" style="text-align:right;font-size:.72rem;color:var(--muted)">'
-                    + esc(m["players"]) + '<br>' + esc(m["length"]) + '</div></div>'
-                    '<p class="sub" style="margin:.4rem 0 .5rem">' + esc(m["pitch"]) + '</p>'
-                    '<div class="kicker" style="margin-top:6px">三幕</div>'
-                    '<div class="sub" style="font-size:.8rem">' + " · ".join(esc(x) for x in m["scenes"]) + '</div>'
-                    '<div class="kicker" style="margin-top:8px">钩子</div>'
-                    '<div class="sub" style="font-size:.8rem">' + " · ".join(esc(x) for x in m["hooks"]) + '</div>'
-                    '<div class="sub" style="margin-top:6px;font-size:.78rem;color:var(--muted)">报酬：' +
-                    esc(m["reward"]) + '</div></div>', unsafe_allow_html=True)
-        b1, b2, _ = st.columns([1.2, 1.2, 2.6])
-        with b1:
-            if st.button("以这个模组开局 →", key="mod-" + m["id"], use_container_width=True):
-                SS.module = m["id"]
-                go("scene", w=m["world"], l=wc.WORLD_INDEX[m["world"]]["locations"][0]["id"])
-        with b2:
-            if st.button("先看世界书", key="modw-" + m["id"], use_container_width=True):
-                go("world", w=m["world"])
-        st.markdown('<hr>', unsafe_allow_html=True)
-
-
-# =====================================================================
-# 六、插件广场
-# =====================================================================
-def page_plugins() -> None:
-    section("PLUGIN PLAZA / 插件")
-    publish_entry("发布插件", "plugin")
-    st.markdown('<div class="sub" style="color:var(--muted);font-size:.86rem;margin-bottom:10px">'
-                '官方插件给世界加面板；社区插件是提示词型的——只改 DM 的叙事规则，不执行代码。开关都跟存档走。</div>',
-                unsafe_allow_html=True)
-    if not wc.WORLDS:
-        st.markdown('<div class="emptybig"><div class="kicker">PLUGIN PLAZA / 等一本书</div>'
-                    '<h2>插件要装进一本世界书里才生效。</h2>'
-                    '<p class="lead">先写一本世界书，再回来按开关把物品栏、地图、角色面板、世界输入、时线、动态视觉与人味语感装进那本书。'
-                    '每本书的插件开关各自保存。</p></div>', unsafe_allow_html=True)
-        e1, e2, _ = st.columns([1.25, 1.1, 2.4])
-        with e1:
-            if st.button("先写一本世界书 →", key="plugins-empty-world", type="primary", use_container_width=True):
-                go("create", kind="worldbook")
-        with e2:
-            if st.button("看新手教程", key="plugins-empty-tutorial", use_container_width=True):
-                go("tutorial")
-        section("OFFICIAL PLUGINS / 随引擎出厂的 " + str(len(wc.PLUGINS)) + " 件")
-        cols = st.columns(2)
-        for i, pl in enumerate(wc.PLUGINS):
-            with cols[i % len(cols)]:
-                st.markdown('<div class="plrow"><div class="pl-ico">' + pl["icon"] +
-                            '</div><div><b>' + esc(pl["name"]) + '</b><span>' + esc(pl["desc"]) + '</span></div></div>',
-                            unsafe_allow_html=True)
-        return
-    wid = st.selectbox("当前世界", [w["id"] for w in wc.WORLDS],
-                       format_func=lambda x: wc.WORLD_INDEX[x]["name"], key="pl-world")
-    e = engine(wid)
-    for pl in e.plugins():
-        if not pl.get("official", True):
-            continue
-        c1, c2 = st.columns([3.0, 1.0])
-        with c1:
-            st.markdown('<div class="card" style="padding:12px 14px"><div class="kicker">' + pl["icon"] +
-                        ' ' + esc(pl["name"]) + '</div><div class="sub" style="margin-top:4px">' +
-                        esc(pl["desc"]) + '</div></div>', unsafe_allow_html=True)
-        with c2:
-            on = st.toggle("已启用" if pl["enabled"] else "已关闭", value=pl["enabled"],
-                       key="pl-" + wid + "-" + pl["id"])
-            if on != pl["enabled"]:
-                e.toggle_plugin(pl["id"], on)
-                st.rerun()
-    section("COMMUNITY / 社区插件")
-    items = cm.by_kind("plugin")
-    if not items:
-        st.markdown('<div class="card" style="opacity:.78"><div class="sub">还没有人发布插件。'
-                    '去「创作」写一条叙事规则，就能挂进任意世界。</div></div>', unsafe_allow_html=True)
-    installed = {p["id"] for p in e.plugins() if not p.get("official", True)}
-    for item in items:
-        data = item.get("data") or {}
-        pid = data.get("id") or item["id"]
-        on = pid in installed
-        c1, c2 = st.columns([3.0, 1.0])
-        with c1:
-            st.markdown('<div class="card" style="padding:12px 14px"><div class="kicker">' +
-                        esc(data.get("icon") or "🧩") + ' ' + esc(item.get("title") or data.get("name")) +
-                        ' · 社区</div><div class="sub" style="margin-top:4px">' +
-                        esc(data.get("desc") or "") + '</div>'
-                        '<div class="sub" style="margin-top:4px;font-size:.72rem;color:var(--muted)">作者：' +
-                        esc(item.get("author") or "无名旅人") + ' · 提示词型，不执行代码</div></div>',
-                        unsafe_allow_html=True)
-        with c2:
-            if on:
-                if st.button("已装 · 卸下", key="cpl-off-" + wid + "-" + pid, use_container_width=True):
-                    e.uninstall_plugin(pid)
-                    st.rerun()
-            else:
-                if st.button("装进当前世界", key="cpl-on-" + wid + "-" + pid, use_container_width=True):
-                    e.install_plugin({"id": pid, "name": item.get("title"), "icon": data.get("icon"),
-                                      "desc": data.get("desc"), "prompt": data.get("prompt"),
-                                      "author": item.get("author")})
-                    st.rerun()
-    st.markdown('<div class="card" style="opacity:.72;margin-top:12px">'
-                '<div class="kicker">THIRD-PARTY / 代码插件</div>'
-                '<div class="sub" style="margin-top:4px">会执行代码的第三方插件还没开。现在只收提示词型，'
-                '坏了也不会写坏存档。</div></div>', unsafe_allow_html=True)
-
-
-# =====================================================================
-# 七、创作
+# 四、创作
 # =====================================================================
 def _flash() -> None:
     if SS.get("_flash"):
@@ -2734,7 +1998,7 @@ def page_create() -> None:
 
 
 # =====================================================================
-# 七、我
+# 五、我
 # =====================================================================
 def _export_data_bytes() -> bytes:
     """把 worlds、community/items.json 与 profile.json 打成 zip，供备份或迁移。"""
@@ -2909,7 +2173,7 @@ def page_me() -> None:
 
 
 # =====================================================================
-# 八、场景
+# 六、场景
 # =====================================================================
 QUICK = {}
 
@@ -2938,7 +2202,8 @@ def quick_actions(wid: str, loc_id: str, e: wc.WorldEngine | None = None) -> lis
     if npcs:
         out.append("问" + npcs[0]["name"] + "这里出过什么事")
     out.append("先看四周，再决定碰什么")
-    others = [x for x in meta["locations"] if x["id"] != loc_id]
+    known = _known_locations(e, loc_id)
+    others = [x for x in known if x["id"] != loc_id]
     if others:
         out.append("去" + others[0]["name"])
     return out[:3]
@@ -2997,26 +2262,29 @@ def chat_html(wid: str, loc_id: str, e: wc.WorldEngine | None = None, module_id:
         "html,body{margin:0;padding:0;background:transparent;color:#2E2A23;font-family:\"Noto Serif SC\",Georgia,serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}\n"
         "html{scrollbar-width:thin;scrollbar-color:rgba(176,138,79,.45) transparent}\n"
         "::-webkit-scrollbar{width:7px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:rgba(176,138,79,.4);border-radius:4px}\n"
-        ".wrap{padding:8px 6px 24px;display:flex;flex-direction:column;gap:15px}\n"
+        ".wrap{padding:10px 12px 28px;display:flex;flex-direction:column;gap:18px;max-width:840px;margin:0 auto}\n"
         ".row{display:flex;gap:11px;align-items:flex-start}\n"
         ".row.right{flex-direction:row-reverse}\n"
-        ".av{width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;color:#FFF9EF;font-family:\"Noto Serif SC\",Georgia,serif;box-shadow:0 0 0 2px #FFFDF7,0 0 0 3px rgba(176,138,79,.32),0 4px 10px rgba(70,50,25,.12)}\n"
-        ".mw{max-width:74%;min-width:0}\n"
-        ".who{display:flex;align-items:baseline;gap:7px;margin:1px 3px 5px;color:#8B7A60;line-height:1}\n"
+        ".av{width:28px;height:28px;border-radius:50%;flex:0 0 28px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:11.5px;color:#FFF9EF;font-family:\"Noto Serif SC\",Georgia,serif;border:1px solid rgba(255,253,247,.75);box-shadow:0 0 0 1px rgba(176,138,79,.35)}\n"
+        ".mw{max-width:80%;min-width:0}\n"
+        ".who{display:flex;align-items:baseline;gap:7px;margin:0 1px 4px;color:#8B7A60;line-height:1}\n"
         ".row.right .who{justify-content:flex-end;text-align:right;margin-right:3px}\n"
-        ".who b{font-family:\"Noto Serif SC\",Georgia,serif;font-size:12.5px;font-weight:600;letter-spacing:.06em;color:#5A4B36}\n"
+        ".who b{font-family:\"Noto Serif SC\",Georgia,serif;font-size:12px;font-weight:600;letter-spacing:.08em;color:#5A4B36}\n"
         ".who span{font-family:\"Cinzel\",\"Cormorant Garamond\",serif;font-size:8px;font-weight:600;letter-spacing:.22em;color:#B08A4F;text-transform:uppercase}\n"
-        ".bub{padding:11px 17px 12px;line-height:2.02;font-size:15px;letter-spacing:.015em;border:1px solid rgba(176,138,79,.32);border-left:3px solid var(--accent,#B08A4F);border-radius:16px 16px 16px 4px;background:linear-gradient(160deg,rgba(255,254,249,.95),rgba(253,246,233,.9));color:#332D24;white-space:pre-wrap;font-family:\"Noto Serif SC\",\"Cormorant Garamond\",Georgia,serif;box-shadow:0 7px 18px rgba(90,68,35,.08),inset 0 1px 0 rgba(255,255,255,.85)}\n"
-        ".row.right .bub{border-left:1px solid rgba(201,89,66,.4);border-right:3px solid var(--accent,#C95942);border-radius:16px 16px 4px 16px;background:linear-gradient(150deg,rgba(255,243,228,.98),rgba(249,214,191,.96));color:#392A22;box-shadow:0 7px 18px rgba(150,80,55,.11),inset 0 1px 0 rgba(255,255,255,.62)}\n"
-        ".dm{align-self:center;max-width:86%;text-align:left;padding:7px 26px 9px;border:none;background:none;color:#40382C;font-family:\"IM Fell English\",\"Cormorant Garamond\",\"Noto Serif SC\",Georgia,serif;font-size:15px;line-height:2.1;white-space:pre-wrap;letter-spacing:.035em}\n"
-        ".dm .h{font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:8.5px;letter-spacing:.34em;color:#B08A4F;margin-bottom:6px;text-transform:uppercase;text-align:center}\n"
-        ".dm .h::before,.dm .h::after{content:\"❦\";font-family:Georgia,serif;font-size:9px;letter-spacing:0;color:rgba(228,119,94,.68);margin:0 10px;vertical-align:1px}\n"
+        ".bub{padding:3px 2px 7px;line-height:2.04;font-size:16.5px;letter-spacing:.02em;border:none;border-radius:0;background:none;box-shadow:none;color:#2E251A;white-space:pre-wrap;font-family:\"Noto Serif SC\",\"IM Fell English\",Georgia,serif;position:relative}\n"
+        ".row.left .bub::before{content:\"“\";font-family:\"IM Fell English\",Georgia,serif;font-size:1.9em;line-height:0;color:var(--accent,#B08A4F);vertical-align:-.28em;margin-right:2px;opacity:.72}\n"
+        ".row.left .bub::after{content:\"”\";font-family:\"IM Fell English\",Georgia,serif;font-size:1.9em;line-height:0;color:var(--accent,#B08A4F);vertical-align:-.28em;margin-left:2px;opacity:.72}\n"
+        ".row.right .bub{border:none;border-bottom:1px solid rgba(201,89,66,.42);border-radius:0;background:none;box-shadow:none;color:#3A2A20;font-weight:600;text-align:right;padding:3px 0 7px}\n"
+        ".dm{align-self:stretch;width:100%;max-width:none;text-align:left;margin:5px 0 3px;padding:14px 16px 16px 22px;border:none;border-left:3px double var(--coral,#C95942);background:linear-gradient(90deg,rgba(255,250,236,.72),rgba(255,250,236,0) 78%);color:#2E2419;font-family:\"Noto Serif SC\",\"IM Fell English\",Georgia,serif;font-size:17.5px;line-height:2.08;white-space:pre-wrap;letter-spacing:.025em;font-weight:500}\n"
+        ".dm .h{display:inline-block;font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:9px;letter-spacing:.3em;color:#FFF7E9;background:#8B3F2D;padding:3px 10px 3px 12px;margin-bottom:9px;text-transform:uppercase;line-height:1.5}\n"
+        ".dm .h::before{content:\"✦ \";font-size:8px;letter-spacing:0;color:#F4D6A0;margin-right:5px}\n"
         ".dm .t{display:block}\n"
+        ".dm .t::first-letter{font-family:\"Cormorant Garamond\",\"Noto Serif SC\",serif;font-size:3.05em;line-height:.86;float:left;padding:5px 8px 0 0;color:#9B3E2A;font-weight:700}\n"
         ".dice-wrap{display:flex;justify-content:center;padding:2px 0 4px}\n"
-        ".dice-card{display:flex;align-items:center;gap:14px;padding:9px 16px 10px;border:1px solid rgba(176,138,79,.38);border-radius:14px;background:linear-gradient(160deg,rgba(255,252,244,.96),rgba(247,236,215,.92));box-shadow:0 6px 16px rgba(90,68,35,.08),inset 0 1px 0 rgba(255,255,255,.8)}\n"
-        ".dice-card.ok{border-color:rgba(90,150,120,.5)}\n"
-        ".dice-card.fail{border-color:rgba(201,89,66,.5)}\n"
-        ".dice-face{width:46px;height:46px;flex:0 0 46px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(176,138,79,.55);border-radius:10px;background:#FFFDF7;color:#8C5A27;font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:22px;font-weight:600;box-shadow:inset 0 0 0 3px rgba(176,138,79,.1)}\n"
+        ".dice-card{display:flex;align-items:center;gap:16px;padding:9px 22px 10px;border:none;border-top:1px solid rgba(176,138,79,.45);border-bottom:1px solid rgba(176,138,79,.45);border-radius:0;background:none;box-shadow:none}\n"
+        ".dice-card.ok{border-color:rgba(90,150,120,.55)}\n"
+        ".dice-card.fail{border-color:rgba(201,89,66,.55)}\n"
+        ".dice-face{min-width:46px;height:auto;flex:0 0 auto;display:block;padding:0 16px 0 0;border:none;border-right:1px solid rgba(176,138,79,.4);border-radius:0;background:none;color:#8C5A27;font-family:\"Cormorant Garamond\",\"Cinzel\",serif;font-size:30px;font-weight:700;line-height:1.1;text-align:center}\n"
         ".dice-card.ok .dice-face{color:#3E7A5C;border-color:rgba(90,150,120,.55)}\n"
         ".dice-card.fail .dice-face{color:#B3452F;border-color:rgba(201,89,66,.55)}\n"
         ".dice-body{display:flex;flex-direction:column;gap:2px}\n"
@@ -3025,7 +2293,9 @@ def chat_html(wid: str, loc_id: str, e: wc.WorldEngine | None = None, module_id:
         ".dice-badge{font-family:\"Noto Serif SC\",serif;font-size:12px;font-weight:600;color:#3E7A5C}\n"
         ".dice-card.fail .dice-badge{color:#B3452F}\n"
         ".sysline{display:flex;justify-content:center}\n"
-        ".sysline span{padding:5px 14px;border-radius:999px;background:rgba(201,89,66,.1);border:1px solid rgba(201,89,66,.28);color:#9A4A37;font-family:\"Noto Serif SC\",serif;font-size:11.5px;letter-spacing:.03em}\n"
+        ".sysline span{padding:2px 12px;border:none;border-radius:0;background:none;color:#9A4A37;font-family:\"Cinzel\",\"Noto Serif SC\",serif;font-size:11px;letter-spacing:.07em}\n"
+        ".sysline span::before{content:\"— \";color:rgba(176,138,79,.7)}\n"
+        ".sysline span::after{content:\" —\";color:rgba(176,138,79,.7)}\n"
         ".row.last,.dice-wrap.last,.dm.last,.sysline.last{animation:msgIn .45s cubic-bezier(.2,.8,.2,1) both}\n"
         "@keyframes msgIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}\n"
         "@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n"
@@ -3034,10 +2304,10 @@ def chat_html(wid: str, loc_id: str, e: wc.WorldEngine | None = None, module_id:
             '</style></head><body><div class="wrap">' + body +
             '</div><script>(function(){var w=document.querySelector(".wrap");if(!w)return;'
             'var k=w.children;var last=k[k.length-1];if(!last)return;last.classList.add("last");'
-            'var u=document.querySelectorAll(".row.user");var a=u.length?u[u.length-1]:null;'
-            'var tail=a?(document.documentElement.scrollHeight-a.offsetTop):0;'
-            'if(last.getBoundingClientRect().height>220||(a&&tail>window.innerHeight)){window.scrollTo(0,Math.max(0,(a&&tail>window.innerHeight?a:last).offsetTop-14));}'
-            'else{window.scrollTo(0,document.documentElement.scrollHeight);}})();</script></body></html>')
+            'var dm=document.querySelectorAll(".dm");var anchor=dm.length?dm[dm.length-1]:last;'
+            'var bot=document.documentElement.scrollHeight;var room=bot-anchor.offsetTop;'
+            'if(room<=window.innerHeight){window.scrollTo(0,Math.max(0,anchor.offsetTop-10));}'
+            'else{window.scrollTo(0,bot);}})();</script></body></html>')
 
 
 def _bubble(name: str, color: str, text: str, side: str, tag: str) -> str:
@@ -3097,10 +2367,6 @@ def scene_banner(wid: str, loc_id: str, e: wc.WorldEngine | None = None,
     _pov = wc.pov_of(w)
     _self = "我" if _pov == "first" else ("你" if _pov in ("second", "ttrpg") else e.protagonist_name())
     here = "、".join([n["name"] for n in e.npcs() if n.get("name")] + [_self])
-    cover = art_uri(wid + "-" + loc_id)
-    img = ('<img src="' + cover + '" alt="">') if cover else ""
-    _sstyle = (' style="background:linear-gradient(118deg,' + _accent_color(w) +
-               ' 0%,#3a2b1f 48%,#1d1712 100%)"') if not cover else ""
     tags = ['<span class="tag">第 ' + str(rnd) + ' 回合</span>']
     if e.time_label():
         tags.append('<span class="tag">' + esc(e.time_label()) + '</span>')
@@ -3111,10 +2377,10 @@ def scene_banner(wid: str, loc_id: str, e: wc.WorldEngine | None = None,
         tags.append('<span class="tag">DLC：' + esc("、".join(str(x) for x in w["dlc_names"])) + '</span>')
     tags.append('<span class="tag">在场：' + esc(here) + '</span>')
     tags.append('<span class="tag">SPACE ' + wid + '/' + loc_id + '</span>')
-    st.markdown('<div class="banner scene"' + _sstyle + '>' + img + '<div class="shade"></div>'
+    st.markdown('<div class="banner scene">'
                 '<div class="meta">LOC / ' + wid.upper() + ' · ' + loc_id.upper() + '</div>'
                 '<div class="txt"><div class="kicker">' + esc(str(w.get("name") or "")) + '</div>'
-                '<h2>' + esc(loc["name"]) + '</h2>'
+                '<h2>' + _type_chars(loc["name"], .1, .065) + '</h2>'
                 '<div class="sub">' + esc(loc["desc"]) + '</div>'
                 '<div class="tags" style="margin-top:6px">' + "".join(tags) + '</div></div></div>',
                 unsafe_allow_html=True)
@@ -3345,20 +2611,38 @@ def review_dialog(issues: list[dict]) -> None:
     _dlg()
 
 
+def _known_locations(e: wc.WorldEngine, loc_id: str = "") -> list[dict]:
+    """地图上已经点亮（探索或打听出来）的地点；当前所在地永远可见。"""
+    try:
+        data = e.map_data() or {}
+        discovered = set(data.get("discovered") or [])
+        graph = wm.travel_graph(e.meta)
+        loc_ids = {str(n.get("loc_id")) for nid, n in graph["nodes"].items()
+                   if nid in discovered and n.get("loc_id")}
+    except Exception:  # noqa: BLE001 - 地图模块异常时退回只剩当前地点
+        loc_ids = set()
+    if loc_id:
+        loc_ids.add(str(loc_id))
+    return [l for l in e.locations() if str(l["id"]) in loc_ids]
+
+
 def scene_map_popover(e: wc.WorldEngine, loc_id: str) -> None:
     wid = str(e.meta.get("id"))
     with st.popover("地图 / MAP", use_container_width=True):
         _map_layer_picker(e, loc_id, "map-pop-" + wid + "-" + loc_id)
         st.markdown('<div class="kicker" style="margin:8px 0 6px">移动 / TRAVEL</div>', unsafe_allow_html=True)
-        st.caption("在下方输入「前往某地」或点这里；走完路径需要回合。")
-        cols = st.columns(2)
-        for i, loc in enumerate(e.locations()):
-            with cols[i % 2]:
-                active = loc["id"] == loc_id
-                if st.button(("● " if active else "→ ") + loc["name"], key="mg-" +
-                             wid + "-" + loc["id"], use_container_width=True, disabled=active):
-                    SS["_travel_to"] = str(loc["name"])
-                    st.rerun()
+        known = [l for l in _known_locations(e, loc_id) if l["id"] != loc_id]
+        if known:
+            st.caption("只能前往地图上已经点亮的地点。走完路径需要回合；点亮新地点要靠探索或向人打听。")
+            cols = st.columns(2)
+            for i, loc in enumerate(known):
+                with cols[i % 2]:
+                    if st.button("→ " + loc["name"], key="mg-" + wid + "-" + loc["id"],
+                                 use_container_width=True):
+                        SS["_travel_to"] = str(loc["name"])
+                        st.rerun()
+        else:
+            st.caption("地图上还没有其他被点亮的地点。先在四周看看、向人打听，或沿线索追下去；知道地名后它才会出现在这里。")
 
 
 def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict, loc_id: str = "") -> None:
@@ -3376,12 +2660,6 @@ def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict, loc_id: str =
                         str(min(100, int(v) * 10)) + '%"></i></div></div>', unsafe_allow_html=True)
         if e.player_state().get("downed"):
             st.markdown('<div class="empty" style="border-color:rgba(201,89,66,.4);color:#9A4A37">体质归零：你倒下了。先休整，再继续。</div>', unsafe_allow_html=True)
-    uc = st.columns(3)
-    for col, k in zip(uc, list(sheet.keys())[:3]):
-        with col:
-            if st.button(k[:1] + "↑", key="up-" + k, help="把「" + k + "」加 1", use_container_width=True):
-                e.patch_sheet(k, 1)
-                st.rerun()
     if e.player_state().get("downed"):
         if st.button("休整 · 体质 +3 / 理智 +1", key="rest-" + str(w.get("id")), use_container_width=True):
             e.rest(loc_id)
@@ -3391,7 +2669,7 @@ def scene_roster(e: wc.WorldEngine, p: dict, sheet: dict, w: dict, loc_id: str =
         if comps:
             for c in comps:
                 st.markdown('<div style="display:flex;gap:8px;align-items:center;margin-bottom:7px">'
-                            '<div class="av" style="background:' + c["color"] + ';width:26px;height:26px;'
+                            '<div class="av" style="background:' + str(c.get("color") or c.get("accent") or "#8B3A2E") + ';width:26px;height:26px;'
                             'font-size:.7rem">' + esc(c["name"][0]) + '</div>'
                             '<div><div style="font-size:.8rem;color:var(--ink)">' + esc(c["name"]) +
                             '</div><div style="font-size:.64rem;color:var(--faint)">' + esc(c["role"]) +
@@ -3571,16 +2849,7 @@ def _scene_inventory_panel(e: wc.WorldEngine) -> None:
         st.markdown("".join(rows), unsafe_allow_html=True)
     else:
         st.markdown('<div class="empty">还空着。捡到东西会记在这。</div>', unsafe_allow_html=True)
-    with st.form("pick-main", clear_on_submit=True):
-        c1, c2 = st.columns([4, 1])
-        with c1:
-            nm = st.text_input("物品", placeholder="比如：半封信", label_visibility="collapsed",
-                               key="inv-nm-main")
-        with c2:
-            added = st.form_submit_button("收进背包", use_container_width=True)
-    if added and nm.strip():
-        e.add_item(nm.strip())
-        st.rerun()
+    st.caption("物品只能从剧情里获得：你在场景中捡到、拿到或剧本奖励的东西才会记在这里，不能手动添加。")
 
 
 def _scene_script_panel(e: wc.WorldEngine, w: dict, script_id: str) -> None:
@@ -3618,8 +2887,8 @@ def _scene_script_panel(e: wc.WorldEngine, w: dict, script_id: str) -> None:
 
 def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                          sheet: dict, mod_id: str, cid: str = "") -> None:
-    with st.popover("详情", use_container_width=True):
-        st.caption("角色与入场检查、插件开关、重开都在这里；记忆、时线、物品与模组在右侧主栏。")
+    with st.popover("设定", use_container_width=True):
+        st.caption("角色与入场检查、插件开关、重开都在这里；记忆与剧本在左侧。")
         tabs = st.tabs(["角色", "插件", "重开"])
         with tabs[0]:
             st.markdown('<div class="kicker">SHEET</div>', unsafe_allow_html=True)
@@ -3627,12 +2896,7 @@ def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                 st.markdown('<div class="meter"><div class="k"><span>' + esc(k) + '</span><span>' +
                             str(v) + ' / 10</span></div><div class="bar"><i style="width:' +
                             str(min(100, int(v) * 10)) + '%"></i></div></div>', unsafe_allow_html=True)
-            b1, b2, b3 = st.columns(3)
-            for col, k in zip((b1, b2, b3), list(sheet.keys())[:3]):
-                with col:
-                    if st.button(k[:1] + "↑", key="upd-" + wid + "-" + k, help="把「" + k + "」加 1", use_container_width=True):
-                        e.patch_sheet(k, 1)
-                        st.rerun()
+            st.caption("属性只会因剧情里的检定结果、受伤与休整而改变，不能在这里手动加点。")
             live = e.review_entry(loc_id, mod_id, p)
             st.markdown('<div class="kicker" style="margin-top:12px">REVIEW / 入场检查</div>', unsafe_allow_html=True)
             if live:
@@ -3665,12 +2929,7 @@ def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                 if on != pl["enabled"]:
                     e.toggle_plugin(pl["id"], on)
                     st.rerun()
-            with st.form("wi-det", clear_on_submit=True):
-                txt = st.text_area("写进世界书", placeholder="例：北境守夜人今年缺粮，城门每晚提前一个时辰关。",
-                                   height=70, key="wi-txt")
-                if st.form_submit_button("记下这条设定") and txt.strip():
-                    e.remember("设定：" + txt.strip(), loc_id, wc.ME, "", importance=0.75)
-                    st.success("已记下，后续叙事会用到。")
+            st.caption("插件只改变呈现方式与规则口径。世界设定属于世界书，进入对话后只读；想改设定，请到世界书页面修订。")
         with tabs[2]:
             st.markdown('<div style="font-size:.84rem;line-height:1.75;color:var(--dim)">'
                         '这会把本世界的对话、事件、记忆、物品与角色面板全部清空，只保留世界书本身。'
@@ -3688,6 +2947,395 @@ def scene_detail_popover(wid: str, loc_id: str, e: wc.WorldEngine, p: dict,
                     SS.engines["eng-" + wid] = wc.WorldEngine(wid)
                 SS._flash = "已重开。旧存档先备份在：" + str(backup)
                 st.rerun()
+
+
+
+# =====================================================================
+# 七、对话场景四栏（角色状态/队伍 · 时间/日志 · 对话框/输入栏 · 地图/选项投骰）
+# =====================================================================
+_COMBAT_STRONG = re.compile(r"(攻击|拔剑|拔刀|挥剑|挥刀|砍|劈|刺向|开枪|开火|战斗|搏斗|厮杀|迎战|还击|格挡|动手|杀人|杀死|伏击|下毒|偷袭)")
+_COMBAT_WORDS = re.compile(r"(攻击|拔剑|拔刀|挥剑|挥刀|砍|劈|刺向|开枪|开火|战斗|搏斗|厮杀|迎战|还击|格挡|动手|杀人|杀死|伏击|下毒|偷袭|血|受伤|伤口|倒地|尸|枪声|刀光)")
+
+
+def _opts_key(cid: str, loc_id: str, tick) -> str:
+    return str(cid) + "|" + str(loc_id) + "|" + str(tick)
+
+
+def _scene_in_combat(e: wc.WorldEngine, loc_id: str) -> bool:
+    """最近三次玩家行动里出现交手动词，即视为战斗中（日志自动切战斗频道）。"""
+    msgs = [m for m in e.messages() if (m.get("loc") or loc_id) == loc_id and m.get("role") == "user"]
+    return any(_COMBAT_STRONG.search(str(m.get("content") or "")) for m in msgs[-3:])
+
+
+def _scene_log_html(e: wc.WorldEngine, p: dict, loc_id: str, limit: int = 8) -> str:
+    msgs = [m for m in e.messages() if (m.get("loc") or loc_id) == loc_id]
+    combat = _scene_in_combat(e, loc_id)
+    entries = []
+    for m in msgs:
+        role = m.get("role")
+        content = str(m.get("content") or "").strip()
+        if not content and role != "dice":
+            continue
+        if role == "user":
+            if combat and not _COMBAT_STRONG.search(content):
+                continue
+            rows = content.splitlines() or [content]
+            text = "你：" + " ".join(x.strip() for x in rows if x.strip())
+            tag = "你"
+        elif role == "dice" and isinstance(m.get("check"), dict):
+            c = m["check"]
+            rolls = c.get("rolls") or [c.get("roll")]
+            extra = ""
+            if len(rolls) > 1:
+                extra = "（" + "/".join(str(x) for x in rolls) + " " + ("取高" if c.get("mode") == "advantage" else "取低") + "）"
+            text = ("d20 " + str(c.get("roll")) + extra + " + " + str(c.get("mod")) + " = " +
+                    str(c.get("total")) + " · 难度 " + str(c.get("dc")) + " · " +
+                    ("成功" if c.get("ok") else "失败"))
+            tag = "检定"
+        elif role == "system":
+            text = content
+            tag = "系统"
+        elif role == "dm":
+            if combat and not _COMBAT_WORDS.search(content):
+                continue
+            text = content
+            tag = "旁白"
+        else:
+            continue
+        text = re.sub(r"\s+", " ", text)
+        maxlen = 66 if combat else 88
+        if len(text) > maxlen:
+            text = text[:maxlen] + "…"
+        entries.append((tag, text))
+    rows = entries[-limit:]
+    if not rows:
+        return '<div class="sf-empty">还没有发生什么。说一句话，或者做一个动作。</div>'
+    out = ['<div class="sf-log' + (' combat' if combat else '') + '">']
+    for tag, text in reversed(rows):
+        out.append('<div class="sf-log-row"><span class="sf-log-tag">' + esc(tag) + '</span><span>' +
+                   esc(text) + '</span></div>')
+    out.append('</div>')
+    return "".join(out)
+
+
+def _scene_status_box(e: wc.WorldEngine, p: dict, sheet: dict, w: dict, loc_id: str) -> None:
+    state = e.player_state()
+    st.markdown(
+        '<div class="sf-head"><span class="kicker">CHARACTER / 角色状态</span>'
+        '<span class="sf-sub">玩家</span></div>'
+        '<div class="sf-who"><div class="av" style="background:' + esc(p["color"]) + '">' +
+        esc(p["name"][:1]) + '</div><div><b>' + esc(p["name"]) + '</b><span>' +
+        esc(str(w.get("name") or "")) + ' · 现场</span></div></div>',
+        unsafe_allow_html=True)
+    meters = ""
+    for k, v in sheet.items():
+        try:
+            pct = max(0, min(100, int(v) * 10))
+        except (TypeError, ValueError):
+            pct = 0
+        meters += ('<div class="sf-meter"><span class="k">' + esc(str(k)) + '</span><span class="v">' +
+                   str(v) + ' / 10</span><span class="bar"><i style="width:' + str(pct) + '%"></i></span></div>')
+    if state.get("downed"):
+        state_html = '<div class="sf-down">你倒下了：体质归零。只有倒下后才能休整。</div>'
+    else:
+        state_html = '<div class="sf-state">状态：正常 · 只能从剧情里获得物品与成长</div>'
+    st.markdown(meters + state_html, unsafe_allow_html=True)
+    if state.get("downed"):
+        if st.button("休整 · 体质 +3 / 理智 +1", key="rest-" + str(w.get("id")), use_container_width=True):
+            e.rest(loc_id)
+            st.rerun()
+    items = e.inventory()
+    inv_html = "".join('<div class="sf-inv"><b>' + esc(str(it.get("name") or "")) + '</b><span>×' +
+                       str(it.get("qty", 1)) + '</span></div>' for it in items)
+    if not inv_html:
+        inv_html = '<div class="sf-empty">还空着。捡到东西会记在这里。</div>'
+    st.markdown('<div class="sf-sec"><div class="sf-lab">物品 / INVENTORY</div>' + inv_html + '</div>',
+                unsafe_allow_html=True)
+    comps = e.party()
+    if comps:
+        party_html = "".join(
+            '<div class="sf-party"><span class="sf-dot" style="background:' +
+            esc(str(c.get("color") or c.get("accent") or "#8B3A2E")) + '">' +
+            esc(str(c.get("name") or "?")[:1]) + '</span><div><b>' + esc(str(c.get("name") or "")) +
+            '</b><span>' + esc(str(c.get("role") or "")) + '</span></div></div>' for c in comps)
+    else:
+        party_html = '<div class="sf-empty">目前独行。同行会在剧情里加入。</div>'
+    st.markdown('<div class="sf-sec"><div class="sf-lab">队伍 / PARTY</div>' + party_html + '</div>',
+                unsafe_allow_html=True)
+    players = e.players()
+    if players:
+        pl_html = "".join(
+            '<div class="sf-party"><span class="sf-dot" style="background:#8c7bd8">' +
+            esc(str(c.get("name") or "?")[:1]) + '</span><div><b>' + esc(str(c.get("name") or "")) +
+            '</b><span>真人玩家</span></div></div>' for c in players)
+        st.markdown('<div class="sf-sec"><div class="sf-lab">其他玩家 / PLAYERS</div>' + pl_html + '</div>',
+                    unsafe_allow_html=True)
+
+
+def _scene_log_panel(e: wc.WorldEngine, p: dict, loc_id: str) -> None:
+    combat = _scene_in_combat(e, loc_id)
+    st.markdown('<div class="sf-head"><span class="kicker">TIME / 时间与日志</span><span class="sf-sub">' +
+                ('战斗日志' if combat else '日常日志') + '</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sf-time">' + esc(e.time_label() or "时间未定") +
+                '<span class="sf-mode' + (' combat' if combat else '') + '">' +
+                ('战斗' if combat else '日常') + '</span></div>', unsafe_allow_html=True)
+    st.markdown(_scene_log_html(e, p, loc_id), unsafe_allow_html=True)
+
+
+def _scene_map_widget(e: wc.WorldEngine, loc_id: str, cid: str) -> None:
+    st.markdown('<div class="sf-head"><span class="kicker">MAP / 地图</span><span class="sf-sub">探索点亮</span></div>',
+                unsafe_allow_html=True)
+    if not e.plugin_enabled("map"):
+        st.markdown('<div class="sf-empty">地图插件已关闭。可在下方「设定」里重新开启。</div>', unsafe_allow_html=True)
+        return
+    data = e.map_data()
+    author = _custom_map_html(data)
+    if author:
+        st.markdown(author, unsafe_allow_html=True)
+    layers = _map_layers(e)
+    ids = [str(x.get("id") or "terrain") for x in layers]
+    names = {str(x.get("id") or "terrain"): str(x.get("name") or "地图") for x in layers}
+    if not ids:
+        st.markdown('<div class="sf-empty">这本世界书还没有可画的地点。</div>', unsafe_allow_html=True)
+        return
+    layer_id = st.radio("地图图层", ids, horizontal=True, label_visibility="collapsed",
+                        format_func=lambda x: names.get(x, x), key="map-sc-" + cid + "-" + loc_id)
+    st.markdown('<div class="sf-map">' + map_svg(e, loc_id, layer_id) + '</div>', unsafe_allow_html=True)
+    known = len(set(e.map_data().get("discovered") or []))
+    total = len({n.get("id") for layer in layers for n in (layer.get("nodes") or [])})
+    st.markdown('<div class="sf-mapnote">已点亮 ' + str(known) + ' / ' + str(total) +
+                ' 个节点 · 只有走过或打听过的地方才会亮起</div>', unsafe_allow_html=True)
+    others = [l for l in _known_locations(e, loc_id) if l["id"] != loc_id]
+    if others:
+        with st.expander("出发 / TRAVEL · 已点亮 " + str(len(others)) + " 处", expanded=False):
+            cols = st.columns(2)
+            for i, loc in enumerate(others):
+                with cols[i % 2]:
+                    if st.button("→ " + str(loc["name"]), key="mg-" + cid + "-" + str(loc["id"]),
+                                 use_container_width=True):
+                        SS["_travel_to"] = str(loc["name"])
+                        st.rerun()
+
+
+def _scene_fallback_options(e: wc.WorldEngine, loc_id: str, limit: int = 5) -> list[str]:
+    """离线/模型失败时的 5 个行动选项；任何一步失败都不能让选项整组消失。"""
+    out: list[str] = []
+
+    def add(q: str) -> None:
+        q = str(q or "").strip()
+        if q and q not in out:
+            out.append(q)
+
+    try:
+        for q in quick_actions(str((e.meta or {}).get("id") or ""), loc_id, e=e):
+            add(q)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        names = [n.get("name") for n in e.npcs() if n.get("name")]
+    except Exception:  # noqa: BLE001
+        names = []
+    if names:
+        add("问" + str(names[0]) + "，刚才的话是什么意思")
+        add("检查一下自己身上的物品")
+    try:
+        known = _known_locations(e, loc_id)
+    except Exception:  # noqa: BLE001
+        known = []
+    for loc in known:
+        if str(loc.get("id")) != str(loc_id):
+            add("前往" + str(loc.get("name") or ""))
+    for q in ("先看四周，再决定碰什么", "回想一下最近的线索", "原地等一会儿，听听动静",
+              "找个安全的地方整理思绪", "检查一下自己身上的物品"):
+        add(q)
+    return out[:limit]
+
+
+def _scene_ai_options(e: wc.WorldEngine, conn, loc_id: str, script_id: str, limit: int = 5) -> list[str]:
+    """有 API Key 时：让模型按当前剧情生成 5 个下一步行动选项。"""
+    if conn is None:
+        return []
+    try:
+        msgs = [m for m in e.messages() if (m.get("loc") or loc_id) == loc_id]
+        lines = []
+        for m in msgs[-10:]:
+            r = m.get("role")
+            c = str(m.get("content") or "").strip().replace("\n", " ")
+            if r == "user":
+                lines.append("玩家：" + c)
+            elif r == "dice" and isinstance(m.get("check"), dict):
+                ch = m["check"]
+                lines.append("检定：" + str(ch.get("label")) + " " + str(ch.get("total")) + "/" +
+                             str(ch.get("dc")) + ("成功" if ch.get("ok") else "失败"))
+            elif r == "dm":
+                lines.append("旁白：" + c)
+            elif r == "system":
+                lines.append("系统：" + c)
+        w = e.meta
+        loc = next((x for x in e.locations() if x["id"] == loc_id), {})
+        script = next((x for x in e.scripts() if x.get("id") == script_id), None)
+        ctx = ("世界书：" + str(w.get("name") or "") + "\n地点：" + str(loc.get("name") or "") +
+               " — " + str(loc.get("desc") or ""))
+        if script:
+            ctx += "\n剧本：" + str(script.get("title") or "")
+        ctx += "\n\n最近场景：\n" + "\n".join(lines[-8:])
+        reply = conn.chat([
+            {"role": "system", "content": "你是跑团 DM 的选项助手。你只输出 5 行下一步行动选项，"
+             "不要编号、不要解释、不要多余文字。每条 8–22 个汉字，从不同角度出发（观察、询问、调查、"
+             "移动、交涉、冒险等），必须紧扣当前场景与刚发生的事，不引入未出现的设定。"},
+            {"role": "user", "content": ctx + "\n\n请给出 5 个玩家此刻可以采取的具体行动选项，每行一条。"},
+        ], temperature=0.9, max_tokens=220)
+        out: list[str] = []
+        for line in str(reply or "").splitlines():
+            s = re.sub(r"^\s*(?:[-*•·]+|\d+[.、)．]|[一二三四五][、.])\s*", "", line).strip()
+            s = s.strip("\"'“”‘’「」").strip()
+            s = re.sub(r"\s+", " ", s)
+            if not s or len(s) < 2:
+                continue
+            if len(s) > 28:
+                s = s[:28]
+            if s not in out:
+                out.append(s)
+        for q in _scene_fallback_options(e, loc_id, limit=limit):
+            if len(out) >= limit:
+                break
+            if q not in out:
+                out.append(q)
+        return out[:limit]
+    except Exception:  # noqa: BLE001 - 选项是增值，不因模型失败影响行动
+        return _scene_fallback_options(e, loc_id, limit=limit)
+
+
+def _dice_roll_html(view: dict) -> str:
+    mode = str(view.get("mode") or "idle")
+    check = view.get("check") if isinstance(view.get("check"), dict) else None
+    target = None
+    label = "等待检定"
+    formula = "输入行动；有检定时会在这里掷骰。"
+    outcome = ""
+    note = ""
+    if mode == "check" and check:
+        target = int(check.get("roll") or 1)
+        rolls = check.get("rolls") or [target]
+        extra = ""
+        if len(rolls) > 1:
+            extra = "（" + "/".join(str(x) for x in rolls) + " " + (
+                "取高" if check.get("mode") == "advantage" else "取低") + "）"
+        label = str(check.get("label") or "检定")
+        formula = ("d20 " + str(target) + extra + " + " + str(check.get("mod")) + " = " +
+                   str(check.get("total")) + " · 难度 " + str(check.get("dc")))
+        outcome = "成功" if check.get("ok") else "失败"
+        note = str(view.get("text") or "")
+    elif mode == "manual":
+        target = int(view.get("value") or 1)
+        label = "命运骰"
+        formula = "d20 " + str(target) + " · 仅作趣味，不改变属性与判定"
+        note = "你想掷就掷——它不记账，也不改命。"
+    elif mode == "idle":
+        note = str(view.get("note") or "")
+    ok_cls = ""
+    if mode == "check" and check:
+        ok_cls = " ok" if check.get("ok") else " bad"
+    num_txt = str(target) if target is not None else "—"
+    spin = " spin" if target is not None else ""
+    note_html = '<div class="dw-note">' + esc(note[:70]) + '</div>' if note else ""
+    html = (
+        '<!doctype html><html><head><meta charset="utf-8"><style>'
+        '@font-face{font-family:"Noto Serif SC";src:url("/app/static/world/fonts/noto-serif-sc-400.woff2") format("woff2");font-weight:400;font-display:swap}'
+        '@font-face{font-family:"Noto Serif SC";src:url("/app/static/world/fonts/noto-serif-sc-600.woff2") format("woff2");font-weight:600;font-display:swap}'
+        'html,body{margin:0;padding:0;background:transparent;color:#211A12;font-family:"Noto Serif SC",Georgia,serif;}'
+        '.dw{display:flex;align-items:center;gap:12px;padding:2px 2px 0;min-height:104px;box-sizing:border-box}'
+        '.die{flex:0 0 82px;width:82px;height:82px;border-radius:50%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;'
+        'border:2px solid #7A2F1F;color:#7A2F1F;background:radial-gradient(circle at 35% 28%,#FBF4E4,#EFE2C8);'
+        'box-shadow:inset 0 0 0 5px #F4EDDC,inset 0 0 0 6px rgba(122,47,31,.45),0 2px 0 rgba(60,44,25,.18);}'
+        '.die .num{font-family:Georgia,"Times New Roman",serif;font-size:34px;line-height:1;font-weight:700;letter-spacing:.02em}'
+        '.die .cap{font-size:7px;letter-spacing:.3em;margin-top:1px;color:#8B6A3F}'
+        '.die.ok{border-color:#3E6B4F;color:#3E6B4F;box-shadow:inset 0 0 0 5px #F4EDDC,inset 0 0 0 6px rgba(62,107,79,.45),0 2px 0 rgba(60,44,25,.18)}'
+        '.die.bad{border-color:#7A2F1F;color:#7A2F1F}'
+        '.die.spin{animation:nv-roll .95s cubic-bezier(.2,.75,.25,1)}'
+        '@keyframes nv-roll{0%{transform:rotate(-220deg) scale(.72);opacity:.25}55%{transform:rotate(28deg) scale(1.08);opacity:1}100%{transform:rotate(0) scale(1)}}'
+        '.dw-meta{flex:1;min-width:0}'
+        '.dw-lab{font-size:10px;letter-spacing:.22em;color:#8B6A3F;font-family:Georgia,serif;text-transform:uppercase}'
+        '.dw-res{font-size:15px;font-weight:600;margin:2px 0 2px;color:#211A12;line-height:1.3}'
+        '.dw-res .ok{color:#3E6B4F}.dw-res .bad{color:#9A4A37}'
+        '.dw-form{font-size:11px;color:#5B4A36;line-height:1.45}'
+        '.dw-note{font-size:10px;color:#8B775D;margin-top:2px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+        '</style></head><body>'
+        '<div class="dw"><div class="die' + ok_cls + spin + '" id="die"><span class="num" id="num">' + num_txt +
+        '</span><span class="cap">D20</span></div>'
+        '<div class="dw-meta"><div class="dw-lab">DICE / 投骰</div>'
+        '<div class="dw-res">' + esc(label) + ((' · <span class="' + ('ok' if ok_cls == ' ok' else 'bad') + '">' + outcome + '</span>') if outcome else '') + '</div>'
+        '<div class="dw-form">' + esc(formula) + '</div>' + note_html + '</div></div>'
+        '<script>(function(){var target=' + ('null' if target is None else str(target)) + ';'
+        'var el=document.getElementById("num");if(target===null||!el){return;}var n=0;'
+        'var timer=setInterval(function(){n++;if(n>=11){clearInterval(timer);el.textContent=String(target);return;}'
+        'el.textContent=String(1+Math.floor(Math.random()*20));},70);})();</script>'
+        '</body></html>'
+    )
+    return html
+
+
+def _scene_take_turn(e: wc.WorldEngine, cid: str, loc_id: str, text: str, conn, script_id: str) -> dict:
+    """执行一次行动，并刷新投骰展示与（有 Key 时）5 个 AI 选项。"""
+    text = text.strip()
+    with st.spinner("正在落笔……"):
+        res = e.turn(text, loc_id, connector=conn, module_id=script_id)
+    cv.update_after_turn(cid, res)
+    SS.engines["conv-" + cid] = e
+    new_loc = str(res.get("loc_id") or loc_id)
+    seq = int(SS.get("_roll_seq") or 0) + 1
+    SS["_roll_seq"] = seq
+    chk = res.get("check")
+    if chk:
+        SS["_roll_view"] = {"mode": "check", "check": chk, "seq": seq, "text": text}
+    elif res.get("travel"):
+        trv = res.get("travel") or {}
+        note = ("抵达：" + str(trv.get("dest_name") or "")) if trv.get("arrived") else (
+            "行进中：" + str(trv.get("dest_name") or "") + "（" + str(trv.get("progress")) + "/" +
+            str(trv.get("total")) + "）")
+        SS["_roll_view"] = {"mode": "idle", "seq": seq, "note": note}
+    else:
+        SS["_roll_view"] = {"mode": "idle", "seq": seq, "note": "这一回合没有触发检定。"}
+    opts: list[str] = []
+    if conn is not None:
+        with st.spinner("正在推演下一步……"):
+            opts = _scene_ai_options(e, conn, new_loc, script_id)
+    SS["_scene_opts"] = {"key": _opts_key(cid, new_loc, e.world.tick), "items": opts}
+    return res
+
+
+def _scene_roll_panel(e: wc.WorldEngine, options: list[str], cid: str, loc_id: str, conn, script_id: str) -> None:
+    view = SS.get("_roll_view")
+    if not isinstance(view, dict):
+        latest = None
+        for m in e.messages():
+            if m.get("role") == "dice" and isinstance(m.get("check"), dict) and (m.get("loc") or loc_id) == loc_id:
+                latest = m.get("check")
+        if latest:
+            view = {"mode": "check", "check": latest, "seq": 1, "text": ""}
+        else:
+            view = {"mode": "idle", "seq": 0, "note": ""}
+        SS["_roll_view"] = view
+    components.html(_dice_roll_html(view), height=112, scrolling=False)
+    if st.button("投一次 d20 · 命运骰（不计入判定）", key="roll-manual-" + cid, use_container_width=True):
+        seq = int(SS.get("_roll_seq") or 0) + 1
+        SS["_roll_seq"] = seq
+        SS["_roll_view"] = {"mode": "manual", "value": random.randint(1, 20), "seq": seq}
+        st.rerun()
+    st.markdown('<div class="sf-head" style="margin-top:6px"><span class="kicker">CHOICES / 行动选项</span>'
+                '<span class="sf-sub">每轮 5 个</span></div>', unsafe_allow_html=True)
+    if conn is None:
+        st.markdown('<div class="sf-empty">填入 API Key 后，每轮结束会由模型按剧情给出 5 个行动选项；'
+                    '现在可以直接在左侧输入行动。</div>', unsafe_allow_html=True)
+        return
+    if options:
+        for i, opt in enumerate(options[:5]):
+            if st.button(opt, key="opt-" + cid + "-" + str(e.world.tick) + "-" + str(i),
+                         use_container_width=True):
+                _scene_take_turn(e, cid, loc_id, opt, conn, script_id)
+                st.rerun()
+    else:
+        st.markdown('<div class="sf-empty">还没有推演出下一步；直接输入行动即可。</div>', unsafe_allow_html=True)
 
 
 def page_scene() -> None:
@@ -3730,74 +3378,83 @@ def page_scene() -> None:
     conn = _connector()
     online = conn is not None
     scene_banner(wid, loc_id, e=e, record=record)
-    tools = st.columns([0.9, 0.9, 4.6], gap="small")
-    with tools[0]:
-        scene_map_popover(e, loc_id)
-    with tools[1]:
-        scene_detail_popover(wid, loc_id, e, p, sheet, script_id, cid=cid)
-    with tools[2]:
-        _pv = next((x["name"] for x in wc.POVS if x["id"] == wc.pov_of(w)), "跑团视角")
-        _pl = len(e.players())
-        _chip = ('<span class="modechip on">在线 · 模型叙事</span>' if online else
-                 '<span class="modechip">离线 · 本地规则</span>')
-        st.markdown('<div class="sub" style="text-align:right;font-size:.76rem;padding-top:6px">' +
-                    _chip + esc(_pv) + (('　·　' + esc(e.time_label())) if e.time_label() else '') +
-                    (('　·　真人玩家 ' + str(_pl)) if _pl else '') + '</div>',
-                    unsafe_allow_html=True)
 
     # 从地图面板点了目的地：立刻出发展开一次旅行回合
     travel_to = str(SS.pop("_travel_to", "") or "")
     if travel_to:
-        with st.spinner("正在启程……"):
-            res = e.turn("前往" + travel_to, loc_id, connector=conn, module_id=script_id)
-        cv.update_after_turn(cid, res)
-        SS.engines["conv-" + cid] = e
+        res = _scene_take_turn(e, cid, loc_id, "前往" + travel_to, conn, script_id)
         SS._flash = ("已抵达「" + travel_to + "」。" if (res.get("travel") or {}).get("arrived")
                      else "正在前往「" + travel_to + "」。")
         st.rerun()
 
-    left, mid = st.columns([0.66, 3.2], gap="medium")
-    with left:
-        scene_roster(e, p, sheet, w, loc_id)
-    with mid:
-        tabs = st.tabs(["现场", "记忆", "时线", "物品", "剧本"])
-        with tabs[0]:
-            st.markdown('<div class="kicker" style="margin-bottom:6px">DIALOGUE / 现场</div>', unsafe_allow_html=True)
-            with st.container(key="scene-chat"):
-                components.html(chat_html(wid, loc_id, e=e, module_id=script_id), height=540, scrolling=True)
-            qs = quick_actions(wid, loc_id, e=e)
-            if qs:
-                qcols = st.columns(len(qs))
-                for i, q in enumerate(qs):
-                    with qcols[i]:
-                        if st.button(q, key="q-" + cid + "-" + loc_id + "-" + str(i), use_container_width=True):
-                            with st.spinner("正在落笔……"):
-                                res = e.turn(q, loc_id, connector=conn, module_id=script_id)
-                            cv.update_after_turn(cid, res)
-                            SS.engines["conv-" + cid] = e
-                            st.rerun()
-            with st.form("act-" + cid, clear_on_submit=True):
-                c1, c2 = st.columns([5.2, 1.0])
-                with c1:
-                    typed = st.text_input("行动", placeholder="你要做什么？说，或者做。（Enter 提交）",
-                                          label_visibility="collapsed", key="act-text-" + cid)
-                with c2:
-                    sent = st.form_submit_button("执行 →", use_container_width=True)
-            if sent and typed.strip():
-                with st.spinner("正在落笔……"):
-                    res = e.turn(typed.strip(), loc_id, connector=conn, module_id=script_id)
-                cv.update_after_turn(cid, res)
-                SS.engines["conv-" + cid] = e
-                st.rerun()
-            st.caption("Enter 提交；离线时由本地规则掷骰与写旁白，在线时把世界书、检索到的记忆与最近对话交给模型。")
-        with tabs[1]:
-            _scene_memory_panel(e, w, loc_id)
-        with tabs[2]:
-            _scene_timeline_panel(e, p, loc_id)
-        with tabs[3]:
-            _scene_inventory_panel(e)
-        with tabs[4]:
-            _scene_script_panel(e, w, script_id)
+    # 有 Key 时：每轮结束给出 5 个 AI 行动选项（按 cid/地点/回合缓存）
+    opts: list[str] = []
+    if conn is not None:
+        okey = _opts_key(cid, loc_id, e.world.tick)
+        cache = SS.get("_scene_opts")
+        if not isinstance(cache, dict) or cache.get("key") != okey:
+            with st.spinner("正在推演下一步选项……"):
+                items = _scene_ai_options(e, conn, loc_id, script_id)
+            SS["_scene_opts"] = {"key": okey, "items": items}
+            cache = SS["_scene_opts"]
+        opts = list(cache.get("items") or [])
+
+    _pv = next((x["name"] for x in wc.POVS if x["id"] == wc.pov_of(w)), "跑团视角")
+    _pl = len(e.players())
+    _chip = ('<span class="modechip on">在线 · 模型叙事</span>' if online else
+             '<span class="modechip">离线 · 本地规则</span>')
+
+    # 四栏书页：左列 角色状态/队伍 + 时间/日志；中列 对话框 + 输入栏；
+    # 右列 地图 + 选项/投骰区。横线对齐由 CSS 控制。
+    with st.container(key="sc-deck"):
+        cols = st.columns([1.02, 2.72, 1.12], gap="small")
+        with cols[0]:
+            with st.container(key="sc-left"):
+                with st.container(key="sc-status"):
+                    _scene_status_box(e, p, sheet, w, loc_id)
+                with st.container(key="sc-log"):
+                    _scene_log_panel(e, p, loc_id)
+        with cols[1]:
+            with st.container(key="sc-mid"):
+                with st.container(key="sc-dialog"):
+                    hc = st.columns([1.4, 0.55, 0.55, 0.55, 2.0], gap="small")
+                    with hc[0]:
+                        st.markdown('<div class="kicker sf-dlg-title">DIALOGUE / 对话框</div>',
+                                    unsafe_allow_html=True)
+                    with hc[1]:
+                        with st.popover("记忆", use_container_width=True):
+                            _scene_memory_panel(e, w, loc_id)
+                    with hc[2]:
+                        with st.popover("剧本", use_container_width=True):
+                            _scene_script_panel(e, w, script_id)
+                    with hc[3]:
+                        scene_detail_popover(wid, loc_id, e, p, sheet, script_id, cid=cid)
+                    with hc[4]:
+                        st.markdown('<div class="sf-live">' + _chip + esc(_pv) +
+                                    (('　' + esc(e.time_label())) if e.time_label() else '') + '</div>',
+                                    unsafe_allow_html=True)
+                    with st.container(key="scene-chat"):
+                        components.html(chat_html(wid, loc_id, e=e, module_id=script_id),
+                                        height=430, scrolling=True)
+                with st.container(key="sc-input"):
+                    with st.form("act-" + cid, clear_on_submit=True):
+                        c1, c2 = st.columns([5.2, 1.0])
+                        with c1:
+                            typed = st.text_input("行动", placeholder="你要做什么？说，或者做。（Enter 提交）",
+                                                  label_visibility="collapsed", key="act-text-" + cid)
+                        with c2:
+                            sent = st.form_submit_button("执行 →", use_container_width=True)
+                    if sent and typed.strip():
+                        _scene_take_turn(e, cid, loc_id, typed.strip(), conn, script_id)
+                        st.rerun()
+                    st.markdown('<div class="sf-hint">Enter 提交 · 离线由本地规则掷骰与写旁白；'
+                                '在线时把世界书、记忆与最近对话交给模型。</div>', unsafe_allow_html=True)
+        with cols[2]:
+            with st.container(key="sc-right"):
+                with st.container(key="sc-mapbox"):
+                    _scene_map_widget(e, loc_id, cid)
+                with st.container(key="sc-roll"):
+                    _scene_roll_panel(e, opts, cid, loc_id, conn, script_id)
 
 
 def _connector():
@@ -3817,7 +3474,7 @@ def _connector():
 
 
 # =====================================================================
-# 九、新手教程 / 说明书
+# 八、新手教程 / 说明书
 # =====================================================================
 def _tutorial_fill_example() -> None:
     """把示例世界转成 v2 创作草稿（不直接发布，用户仍可修改）。"""
@@ -3863,9 +3520,9 @@ def page_tutorial() -> None:
         '<div class="script">First Steps</div>'
         '<div class="kicker">新手教程 · QUICK START</div>'
         '<h1>第一次翻开夜航，<br>从这里开始。</h1>'
-        '<p>七步，从空书架走到第一回合。每一步都有一句该做什么、一个可以点的按钮，'
-        '以及一张提示图；做完一步就勾一下，进度会留在这次会话里。也可以先跳到「说明书」查细节。</p>'
-        '</div><div class="gi" style="background-image:url(' + guide.GUIDE_IMG + 'scene.jpg)"></div></div>',
+        '<p>七步，从空书架走到第一回合。每一步都有一句该做什么、一个可以点的按钮；'
+        '做完一步就勾一下，进度会留在这次会话里。也可以先跳到「说明书」查细节。</p>'
+        '</div></div>',
         unsafe_allow_html=True)
     if not wc.WORLDS:
         q1, q2 = st.columns([1.45, 3.1])
@@ -3880,8 +3537,6 @@ def page_tutorial() -> None:
     for i, step in enumerate(guide.TUTORIAL_STEPS, start=1):
         with st.expander(step["title"], expanded=(i == 1 and done == 0)):
             st.markdown(step["body"], unsafe_allow_html=True)
-            if step.get("img"):
-                st.markdown(guide._fig(step["img"], step.get("img_cap", "")), unsafe_allow_html=True)
             action = step.get("action", "none")
             if action == "example":
                 if st.button("用示例填进创作页 →", key="tut-example", type="primary"):
@@ -4201,6 +3856,7 @@ if not SS.get("_booted"):
 
 sidebar_nav()
 topbar()
+_book_motion()
 
 if SS.page == "world" and SS.get("w") not in wc.WORLD_INDEX:
     SS.page = "hall"

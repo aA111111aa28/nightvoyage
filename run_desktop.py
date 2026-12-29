@@ -1,7 +1,8 @@
 """夜航 · 世界书 桌面启动器。
 
-- 双击 exe：在本机起一个只监听 127.0.0.1 的 Streamlit 服务，再用 WebView2
-  开一个独立窗口显示界面，不需要浏览器，也没有地址栏。
+- 双击 exe：在本机起一个只监听 127.0.0.1 的 Streamlit 服务，再用自带的原生
+  WebView2 窗口（desktop_host/NightVoyageWindow.exe）显示；不弹浏览器，
+  没有地址栏、标签栏，也不依赖 pythonnet。
 - 开发时：`.venv311\\Scripts\\python.exe run_desktop.py` 同样会开独立窗口。
 - 保留 `DND_NO_BROWSER=1`：只起服务、不开窗，供自动化冒烟使用。
 - 存档与设置都落在 exe（或仓库）同目录的 data/ 下，拷走整个目录即可迁移。
@@ -10,6 +11,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -218,78 +220,95 @@ def _wait_health(base: Path, port: int, proc: subprocess.Popen, timeout: float =
     raise RuntimeError("本地服务启动超时（%d 秒）。\n%s" % (int(timeout), _log_tail(base)))
 
 
-def _splash_path() -> Path:
-    return _resource("static/world/splash.html")
+def _note_launcher(base: Path, text: str) -> None:
+    try:
+        data = base / "data"
+        data.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(data / "launcher.log", "a", encoding="utf-8", errors="replace") as fh:
+            fh.write("[%s] %s\n" % (stamp, text))
+    except OSError:
+        pass
 
 
-def _initial_url(url: str) -> tuple[str, bool]:
-    """先显示本地启动封面；资源不存在时直接进应用。返回 (首屏地址, 是否封面)。"""
-    splash = _splash_path()
-    if splash.exists():
-        return splash.resolve().as_uri(), True
-    return url, False
+def _find_window_host() -> Path | None:
+    """原生 WebView2 窗口程序：打包后在 _internal/window，开发时在 desktop_host/bin。"""
+    candidates: list[Path] = []
+    if _frozen():
+        meipass = Path(getattr(sys, "_MEIPASS", ""))
+        candidates.append(meipass / "window" / "NightVoyageWindow.exe")
+        candidates.append(Path(sys.executable).resolve().parent / "window" / "NightVoyageWindow.exe")
+    else:
+        candidates.append(Path(__file__).resolve().parent / "desktop_host" / "bin" / "NightVoyageWindow.exe")
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
 
 
-def _open_window(url: str, base: Path, server: subprocess.Popen, port: int) -> None:
-    import webview
-
-    icon = _resource("static/world/app.ico")
-    storage = base / "data" / "webview"
-    storage.mkdir(parents=True, exist_ok=True)
-    initial, showing_splash = _initial_url(url)
-    window = webview.create_window(
-        APP_TITLE,
-        initial,
-        width=1440,
-        height=920,
-        min_size=(1100, 700),
-        background_color="#F7F1E4",
-        text_select=True,
-        zoomable=True,
+def _run_window_process(cmd: list[str], cwd: Path, base: Path) -> int:
+    """启动窗口进程并守护；DND_SMOKE_SECONDS 用于自动冒烟。"""
+    started = time.monotonic()
+    _note_launcher(base, "启动窗口 %s" % cmd[0])
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=flags,
     )
-
-    def _smoke_close() -> None:
+    try:
+        smoked = False
         try:
-            seconds = float(os.environ.get("DND_SMOKE_SECONDS", "0") or 0)
+            smoke = float(os.environ.get("DND_SMOKE_SECONDS", "0") or 0)
         except ValueError:
-            seconds = 0.0
-        if seconds > 0:
-            time.sleep(seconds)
+            smoke = 0.0
+        if smoke > 0:
+            time.sleep(smoke)
+            if proc.poll() is None:
+                proc.terminate()
+                smoked = True
+        try:
+            rc = proc.wait()
+        except KeyboardInterrupt:
+            proc.terminate()
+            rc = proc.wait(timeout=5)
+        _note_launcher(base, "窗口进程退出 code=%s，用时 %.1fs" % (rc, time.monotonic() - started))
+        if smoked:
+            return 0
+        return rc if rc is not None else 0
+    finally:
+        if proc.poll() is None:
             try:
-                window.destroy()
+                proc.terminate()
+                proc.wait(timeout=5)
             except Exception:  # noqa: BLE001
-                pass
-
-    def _boot() -> None:
-        if showing_splash:
-            started = time.monotonic()
-            try:
-                _wait_health(base, port, server)
                 try:
-                    hold = float(os.environ.get("DND_SPLASH_MIN", "1.1") or 0)
-                except ValueError:
-                    hold = 1.1
-                remain = hold - (time.monotonic() - started)
-                if remain > 0:
-                    time.sleep(remain)
-                window.load_url(url)
-            except Exception as exc:  # noqa: BLE001 - 桌面程序必须给出人话提示
-                _alert("启动失败：%s\n\n日志在 data/server.log。\n\n%s" % (exc, _log_tail(base, 800)))
-                try:
-                    window.destroy()
+                    proc.kill()
                 except Exception:  # noqa: BLE001
                     pass
-                return
-        _smoke_close()
 
-    webview.start(
-        _boot,
-        gui="edgechromium",
-        debug=os.environ.get("DND_WEBVIEW_DEBUG") == "1",
-        private_mode=False,
-        storage_path=str(storage),
-        icon=str(icon) if icon.exists() else None,
-    )
+
+def _open_window(url: str, base: Path, server: subprocess.Popen, port: int) -> int:
+    """等本地服务健康后，用自带原生 WebView2 窗口显示。
+
+    只使用随包的原生窗口程序，不调用 Edge/Chrome/系统默认浏览器。
+    返回窗口进程退出码；缺少窗口程序或异常退出时抛出 RuntimeError，由 main() 弹窗说明。
+    """
+    _wait_health(base, port, server)
+    host = _find_window_host()
+    if host is None:
+        raise RuntimeError("找不到原生窗口程序 NightVoyageWindow.exe。请重新解压完整压缩包，不要单独拷贝 exe。")
+    profile = base / "data" / "webview"
+    profile.mkdir(parents=True, exist_ok=True)
+    icon = _resource("static/world/app.ico")
+    cmd = [str(host), url, APP_TITLE, str(profile), str(icon) if icon.is_file() else ""]
+    rc = _run_window_process(cmd, host.parent, base)
+    if rc != 0:
+        raise RuntimeError("原生窗口异常退出（code=%s）。请查看 data/launcher.log 与 data/server.log。" % rc)
+    return rc
 
 
 def _stop_server(proc: subprocess.Popen | None, log_file: object | None) -> None:
@@ -325,8 +344,8 @@ def main() -> int:
     log_file: object | None = None
     try:
         server, log_file = _spawn_server(base, app_path, port)
-        _open_window("http://127.0.0.1:%d/" % port, base, server, port)
-        return 0
+        rc = _open_window("http://127.0.0.1:%d/" % port, base, server, port)
+        return 0 if rc == 0 else 1
     except Exception as exc:  # noqa: BLE001 - 桌面程序必须给出人话提示
         _alert("启动失败：%s\n\n日志在 data/server.log。\n\n%s" % (exc, _log_tail(base, 800)))
         return 1

@@ -36,7 +36,7 @@ android/
 - DLC 世界书：挂在主书下的增量补丁，只追加地点 / 传说 / 规则等，主书优先；可在对话向导中多选。
 - 地图：世界页与场景「地图」都是多层向量节点图（地形 / 气候 / 政区 / 路线四层），节点 0–100 归一坐标；按探索与提及点亮，旅行沿路线 `steps` 推进，未走完停在过渡地形并显示「行进中：前往 X（p/t）」。
 - 时间：八个插件含 `time`（默认开）与 `voice`（默认关）。从第 1 日 08:00 初秋开始；普通行动 +10 分钟，每次旅行动作 +15 分钟；30 天换季（初秋 / 深冬 / 初春 / 盛夏）。
-- 插件：每个世界独立的 7 个开关（物品栏、地图、角色面板、世界输入、时线、动态视觉、人味语感），关掉后场景对应面板即时隐藏；地图关掉时移动列表仍在。
+- 插件：每个世界独立的 8 个开关（物品栏、地图、角色面板、世界输入、时线、动态视觉、时间、人味语感；2.1.0 书页四栏里改在场景「设定」与世界书默认值中开关），关掉后场景对应面板即时隐藏。
 - 地图支持：文字地图、图片地图（PNG/JPEG/WebP，≤2 MB，Data URI 存储）、引擎自动地图兜底。
 - 手机布局：≤520px 时导航变成 4 列 × 2 行（8 个入口全部直接可见）；场景页单列重排。
 - 1.0.4 已有并保留：记忆工作台（改写 / 固定 / 归档）、D20 优势 / 劣势（两次取高 / 取低）、界面偏好（奶油纸 / 高对比、标准 / 大号、完整 / 减弱动效，存于 `ui` 字段并随刷新保留）。
@@ -96,7 +96,7 @@ $env:Path = "$jdk\bin;$env:Path"
 & "$bt\aapt2.exe" link -o "$out\base.apk" -I $jar `
   --manifest "$main\AndroidManifest.xml" -R "$out\res.zip" -A "$main\assets" `
   --java "$out\gen" --min-sdk-version 24 --target-sdk-version 35 `
-  --version-code 6 --version-name 2.0.0 --auto-add-overlay
+  --version-code 11 --version-name 2.4.0 --auto-add-overlay
 
 # 2) 编译 Java（注意：不加 -bootclasspath，否则 lambda 会找不到 LambdaMetafactory）
 $files = @("$out\gen\com\nightvoyage\worldbook\R.java",
@@ -146,6 +146,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\scripts\sign_android
 密钥库与口令一旦丢失，已发布应用将无法覆盖升级；也不要把密钥库、口令或 `.jks` 提交进仓库。
 
 ## 7. 已验证的状态（维护者构建）
+
+### 2.4.0 · 中文在上 / 英文在下 CTA 与无白闪切换（本机构建，未签名、尚未上传）
+
+- versionCode 11 / versionName 2.4.0；`dist/NightVoyage-Worldbook-Android-2.4.0-unsigned.apk` 11,453,544 字节，SHA-256 `6a8c04613085a238375911b3de3908e364fd8cc5735ee28f12d632acee82fce1`；41 条 zip 条目、testzip None；包内 `app.js` 205,531 B / `app.css` 83,744 B / `index.html` 2,040 B / `manual.html` 6,253,021 B 均与源一致；aapt2 读出 versionCode 11 / versionName 2.4.0。
+- CTA 改为中文主标题在上（17px）、英文花体在下（14px），整体更矮（约 52px）；实色暖墨、无渐变。8 处 CTA 的 DOM 顺序也同步换成中文在前，和桌面一致。
+- 安卓回归：`and_v21_e2e.mjs` EXIT=0、errors=[]；首页 CTA 实测 order zh=1/en=2、17px/14px、高 52px；书页四栏、骰子、仅 Key 选项、战斗日志全部通过。
+
+### 2.3.0 · 去浏览器回退、紧凑 CTA 与代码收束（本机构建，未签名、尚未上传）
+
+- versionCode 10 / versionName 2.3.0；\`dist/NightVoyage-Worldbook-Android-2.3.0-unsigned.apk\` 11,453,532 字节，SHA-256 \`95ece286ee6a60dfc33f238efae29136125695e18048b6a799ebe8902fb1dc41\`；41 条 zip 条目，testzip 通过；包内 \`app.js\` 205,531 B / \`app.css\` 84,047 B / \`index.html\` 2,040 B / \`manual.html\` 6,253,021 B 均与源一致；aapt2 读出 versionCode 10 / versionName 2.3.0 / minSdk 24。
+- 与桌面 2.3.0 对齐：CTA 去掉墨金渐变、改实色暖墨并缩小（英文 24px、中文 13.5px）；去掉整页/气泡/旁白的重播动画与无限循环；保留 v2.1.0 的书页四栏、骰子动画、仅 Key 生成 5 选项、日常/战斗日志。
+- Android 回归（scratch/c6354741/and_v21_e2e.mjs）：EXIT=0、errors=[]；八入口、宽屏三栏、手机堆叠、离线无选项、手动命运骰、离线战斗日志、注入假 NightNative 后生成 5 选项并点击进入下一回合均通过。
+
+### 2.2.0 · 顺滑动效与暖墨同步（本机构建，未签名、尚未上传）
+
+- versionCode 9 / versionName 2.2.0；`dist/NightVoyage-Worldbook-Android-2.2.0-unsigned.apk` 11,453,276 字节，SHA-256 `8924009fc3128b345c4c4f5720f47dbaa2e65cb98e66e69bdbbb32632901d1c6`；41 条 zip 条目；包内 `app.js` 202,856 B / `app.css` 83,216 B 与源一致。
+- 与桌面 2.2.0 同一轮视觉收束：暖褐墨色、CTA 中英文视觉等大、入场动效只播一次、去掉无限循环渐变与呼吸星、纸张铺开 480ms + 淡出；版面仍是 v2.1.0 的书页四栏与骰子 / 选项 / 战斗日志。
+
+### 2.1.0 · 书页四栏同步（本机构建，未签名、尚未上传）
+
+- versionCode 8 / versionName 2.1.0；`dist/NightVoyage-Worldbook-Android-2.1.0-unsigned.apk` 11,452,772 字节，SHA-256 `32e776ca5fb6a81a0f5282fdc69bec0ff9ad2bc0148823f7414a0e901fbb53bb`；41 条 zip 条目、testzip None；包内 `app.js` 202,923 B / `app.css` 80,774 B / `index.html` 2,040 B / `manual.html` 6,253,021 B 与源一致。
+- 场景页改为书页四栏（宽屏三栏 + 现有导航）：角色状态与队伍 / 时间日志（自动日常 / 战斗）、对话框 / 输入栏、地图 / 选项投骰区；手机窄屏按「对话 → 角色状态与日志 → 地图 / 选项投骰区」堆叠。旧记忆 / 时线 / 物品 / 剧本 / 设定收进顶部附录栏。
+- 每轮检定自动播放骰子滚动动画并保留最近结果；免费「投一次 d20 · 命运骰」不改判定；**只有存在 API Key（window.NightNative 在线）时**才由模型生成 5 个行动选项（离线只显示提示）。
+- 无头 Edge E2E（430×932 与 1280×900，`scratch/c6354741/and_v21_e2e.mjs`）：离线无选项、手动骰 rolling true 值 20、输入「我拔剑砍向守卫」后日志切为战斗、注入假 bridge + 假 Key 后生成 5 选项并可点击推进 tick；errors=[]。
+- 一键签名仍需维护者在本机运行 `一键签名安卓.bat` 并输入密钥库口令（2.0.0 的未签名包已在 Release 作为历史资产）。
 
 ### 1.0.4 · Android 完整版（已签名发布）
 

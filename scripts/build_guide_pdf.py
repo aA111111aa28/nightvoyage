@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -138,9 +139,8 @@ def build_html() -> str:
     body = guide.manual_html()
     for name, data in image_map().items():
         body = body.replace(guide.GUIDE_IMG + name, data)
-    body = body.replace(
-        'style="background-image:url(' + guide.GUIDE_IMG + 'hero.jpg)"></div>',
-        'style="background-image:url(' + image_map()["hero.jpg"] + ')"></div>')
+    # 插画位已停用：若正文仍留有空背景，直接去掉，不再要求 hero.jpg 存在。
+    body = body.replace('style="background-image:url(' + guide.GUIDE_IMG + 'hero.jpg)"></div>', '></div>')
     extra = (
         '<div class="stamp"><b>夜航 · 世界书</b>　/　使用说明书　/　' + str(date.today().year) + ' 版</div>'
     )
@@ -180,12 +180,17 @@ def main() -> int:
     edge = find_edge()
     if OUT_PDF.exists():
         OUT_PDF.unlink()
+    profile = Path(tempfile.mkdtemp(prefix="nv-guide-pdf-"))
     cmd = [
-        edge, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-        "--run-all-compositor-stages-before-draw", "--virtual-time-budget=8000",
+        edge, "--headless=new", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer",
+        "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+        "--user-data-dir=" + str(profile),
         "--print-to-pdf=" + str(OUT_PDF), OUT_HTML.as_uri(),
     ]
-    proc = subprocess.run(cmd, capture_output=True, timeout=240)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, timeout=240)
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
     err = (proc.stderr or b"").decode("utf-8", "replace")
     leak = (proc.stdout or b"").decode("utf-8", "replace")
     print("[edge]", proc.returncode, (err or leak)[-300:])

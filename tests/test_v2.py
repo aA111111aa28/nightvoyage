@@ -118,3 +118,16 @@ def test_time_plugin_and_round_advance(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert eng.time_label() == "第 1 日 · 08:10 · 初秋"
     eng.toggle_plugin("time", False)
     assert eng.time_label() == ""
+
+def test_unrevealed_place_cannot_be_fast_travelled_and_rest_needs_down(tmp_path: Path) -> None:
+    main = _meta("w-guard", "防线世界", ["A港", "B镇", "C丘", "D塔", "E林", "F谷", "G桥", "H湾"])
+    eng = wc.WorldEngine("w-guard", meta=copy.deepcopy(main), data_path=tmp_path / "eng")
+    eng.ensure_map_for("loc-1")
+    assert eng._attempt_travel("前往C丘", "loc-1") is None  # 没被探索或提及的地点不能直达
+    ok = eng._attempt_travel("前往B镇", "loc-1")  # 相邻的 B 镇已被点亮，可以出发
+    assert ok is not None and ok.get("dest") == "loc-2"
+    before = eng.sheet()
+    seen = len(eng.messages())
+    eng.rest("loc-0")  # 没倒下不能休整回血，也不写事件
+    assert eng.sheet() == before
+    assert len(eng.messages()) == seen

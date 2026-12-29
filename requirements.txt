@@ -4,7 +4,7 @@
 pydantic>=2.9
 streamlit==1.51.0
 pyarrow==26.0.1
-# 桌面独立窗口（WebView2）；Windows 10/11 需已安装 WebView2 Runtime
-pywebview==6.2.1
+# 桌面版自带原生 WebView2 窗口壳（desktop_host/，C# WinForms），不需要 pywebview；
+# 只有重编 C# 壳时才需临时安装 pywebview 以取得 WebView2 SDK DLL（见 desktop_host/build_host.ps1）。
 # 内容工坊：读取 PDF 跑团本 / 设定集
 pypdf>=5.0

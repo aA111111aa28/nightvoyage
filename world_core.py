@@ -6,6 +6,8 @@ r"""世界书 · 大世界跑团（引擎层）。
 引擎仍复用 spatial-memory 的四件套：
   空间 = 世界/地点树；事件 = 回合流水；权重 = 好感/敌意；记忆 = 按主体视角剪枝。
 数据落在 data/worlds/<world_id>/：world.db + events.jsonl + memories.jsonl + scene.jsonl + plugins.json
+
+插件目录登记在 plugin_registry.py；本文件只负责引擎行为（时间、地图、记忆、判定等）。
 """
 from __future__ import annotations
 
@@ -89,25 +91,8 @@ WORLD_INDEX: dict[str, dict] = {}
 
 WORLD_MAPS: dict[str, dict] = {}
 
-PLUGINS: list[dict] = [
-    {"id": "inventory", "name": "物品栏", "icon": "🎒", "cap": "items",
-     "desc": "把角色在旅途中捡到的物件、信物、钥匙记在案上，跨地点保留。"},
-    {"id": "map", "name": "地图", "icon": "🗺️", "cap": "map",
-     "desc": "把世界地点画成可读的地图；当前地点高亮，用户世界没配图时按地点自动生成。"},
-    {"id": "sheet", "name": "角色面板", "icon": "🛡️", "cap": "stats",
-     "desc": "体质、理智、声望三条状态，外加身份标签；受伤会真的扣。"},
-    {"id": "worldinput", "name": "世界输入", "icon": "📜", "cap": "lore",
-     "desc": "往世界书里投一条设定或事件，引擎会把它当事实记住，后续叙事会用。"},
-    {"id": "timeline", "name": "时线", "icon": "🕯️", "cap": "log",
-     "desc": "按回合记下这个世界发生过的动作与对话，能回看第几回合、在哪儿。"},
-    {"id": "sceneart", "name": "动态视觉", "icon": "🌫️", "cap": "visual",
-     "desc": "按世界与地点生成一层会呼吸的场景氛围画面，不依赖三方服务，离线也动。"},
-    {"id": "voice", "name": "人味语感", "icon": "💬", "cap": "voice", "default": False,
-     "desc": "把模型旁白里的翻译腔、套话和总结句压掉；有模型时再审一遍文风，只改说法，不改事实。"},
-    {"id": "time", "name": "时间", "icon": "⏳", "cap": "time",
-     "desc": "让世界有自己的时辰：每回合推进几分钟，场景里显示当前时刻，时间也会写进旁白与记忆。"},
-]
-PLUGIN_INDEX = {p["id"]: p for p in PLUGINS}
+# 官方插件在 plugin_registry.py 登记；这里导入后继续用 PLUGINS / PLUGIN_INDEX。
+from plugin_registry import PLUGINS, PLUGIN_INDEX, plugin_ids, default_enabled  # noqa: E402,F401
 
 # ---------- 广场：规则书 / 模组 / 角色 / 玩家档案 ----------
 
@@ -572,6 +557,12 @@ class WorldEngine:
             dest = wm.find_location_by_name(self.meta, text)
             if not dest or dest == loc_id:
                 return None
+            # 只能前往地图上已点亮（被探索或被打听出来）的地点；未解锁的地点不能靠输入地名直达。
+            graph = wm.travel_graph(self.meta)
+            dest_node = next((nid for nid, n in graph["nodes"].items()
+                              if n.get("loc_id") == dest), None)
+            if dest_node and dest_node not in (self._discovered or set()):
+                return None
             path = wm.path_between(self.meta, loc_id, dest)
         except Exception:
             return None
@@ -933,14 +924,15 @@ class WorldEngine:
     def _plugin_state(self) -> set:
         """读插件开关。新版本新增的插件，对旧存档补一次默认开启。"""
         raw = self._plugin_raw()
-        ids = [item["id"] for item in PLUGINS]
+        ids = plugin_ids()
         enabled = set(raw.get("enabled", []))
         known = list(raw.get("known") or [])
         custom = list(raw.get("custom") or [])
         fresh = [i for i in ids if i not in known]
         if fresh:
-            # 带 default:false 的插件不随新版本自动开启（voice 因回显 bug 默认关闭）。
-            enabled |= {i for i in fresh if PLUGIN_INDEX[i].get("default", True)}
+            # 新增的官方插件按注册表里的 default 决定是否默认开启（voice 默认关闭）。
+            defaults = default_enabled()
+            enabled |= {i for i in fresh if i in defaults}
             known = ids
         if fresh or not self.plugins_file().exists():
             self._write_plugins(enabled, known, custom)
@@ -971,7 +963,7 @@ class WorldEngine:
         else:
             cur.discard(plugin_id)
         raw = self._plugin_raw()
-        self._write_plugins(cur, [i["id"] for i in PLUGINS], list(raw.get("custom") or []))
+        self._write_plugins(cur, plugin_ids(), list(raw.get("custom") or []))
         return self.plugins()
 
     def install_plugin(self, plugin: dict) -> list:
@@ -992,7 +984,7 @@ class WorldEngine:
         custom.append(row)
         cur = self._plugin_state()
         cur.add(pid)
-        self._write_plugins(cur, [i["id"] for i in PLUGINS], custom)
+        self._write_plugins(cur, plugin_ids(), custom)
         return self.plugins()
 
     def uninstall_plugin(self, plugin_id: str) -> list:
@@ -1000,7 +992,7 @@ class WorldEngine:
         cur.discard(plugin_id)
         raw = self._plugin_raw()
         custom = [x for x in (raw.get("custom") or []) if isinstance(x, dict) and x.get("id") != plugin_id]
-        self._write_plugins(cur, [i["id"] for i in PLUGINS], custom)
+        self._write_plugins(cur, plugin_ids(), custom)
         return self.plugins()
 
     # ---------- 入场检查 ----------
@@ -1143,8 +1135,13 @@ class WorldEngine:
         return check
 
     def rest(self, loc_id: str = "") -> dict:
-        """倒下后的休整：体质 +3，理智 +1，并恢复可直接行动的状态。"""
+        """倒下后的休整：体质 +3，理智 +1，并恢复可直接行动的状态。
+
+        只有体质归零（倒下）时才能休整；否则无限休整等于无限回血。
+        """
         sheet = self.sheet()
+        if not self.player_state().get("downed"):
+            return sheet
         sheet["体质"] = min(10, int(sheet.get("体质", 0) or 0) + 3)
         sheet["理智"] = min(10, int(sheet.get("理智", 0) or 0) + 1)
         self._patch_player({"sheet": sheet, "downed": False})

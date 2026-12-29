@@ -11,6 +11,7 @@ from PyInstaller.utils.hooks import collect_all, copy_metadata
 datas = [
     ("app_world.py", "."),
     ("world_core.py", "."),
+    ("plugin_registry.py", "."),
     ("community.py", "."),
     ("world_audit.py", "."),
     ("humanizer.py", "."),
@@ -23,14 +24,13 @@ datas = [
     ("world_map.py", "."),
     (".streamlit", ".streamlit"),
     ("src", "src"),
-    ("docs/world/art/ui", "docs/world/art/ui"),
-    ("docs/world/art/cover", "docs/world/art/cover"),
     ("static", "static"),
+    ("desktop_host/bin", "window"),
 ]
 binaries = []
 hiddenimports = []
 
-for pkg in ("streamlit", "altair", "pyarrow", "pandas", "pydantic", "watchdog", "webview", "pythonnet", "clr_loader", "pypdf"):
+for pkg in ("streamlit", "altair", "pyarrow", "pandas", "pydantic", "watchdog", "pypdf"):
     try:
         pkg_datas, pkg_binaries, pkg_hidden = collect_all(pkg)
     except Exception:  # noqa: BLE001 - 可选包缺失不阻断打包
@@ -39,7 +39,7 @@ for pkg in ("streamlit", "altair", "pyarrow", "pandas", "pydantic", "watchdog", 
     binaries += pkg_binaries
     hiddenimports += pkg_hidden
 
-for meta in ("streamlit", "pyarrow", "pydantic", "pywebview", "pythonnet", "pypdf"):
+for meta in ("streamlit", "pyarrow", "pydantic", "pypdf"):
     try:
         datas += copy_metadata(meta)
     except Exception:  # noqa: BLE001

@@ -6,6 +6,7 @@ __pycache__/
 .venv*/
 venv/
 .pytest_cache/
+pytest-of-*/
 .mypy_cache/
 .ruff_cache/
 
@@ -40,3 +41,4 @@ Thumbs.db
 .idea/
 .vscode/
 .dsh-code-index/
+nv-guide-pdf-*/

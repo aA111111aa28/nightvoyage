@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.0.0';
+  var APP_VERSION = '2.4.0';
   var KEY = 'nightvoyage.android.v2';
   var OLD_KEY = 'nightvoyage.android.v1';
   var NAV = [
@@ -30,7 +30,6 @@
     { route: 'manual', ico: '典', label: '说明书' },
     { route: 'me', ico: '我', label: '我' }
   ];
-  var COVERS = ['art/hero.jpg', 'art/world.jpg', 'art/scene.jpg', 'art/map.jpg', 'art/create.jpg', 'art/character.jpg'];
   var COLORS = [
     { name: '金穗', value: '#e8c372' }, { name: '赤铜', value: '#b8734a' },
     { name: '炽红', value: '#d95a3e' }, { name: '茜纱', value: '#d98a86' },
@@ -501,10 +500,6 @@
     ensureWorldMap(w);
     var out = [];
     locsOf(w).forEach(function (l) { if (l.id !== conv.locId && isDiscovered(w, l.id)) out.push(l); });
-    if (!out.length) {
-      locsOf(w).forEach(function (l) { if (l.id !== conv.locId) out.push(l); });
-      if (out.length) revealNode(w, out[0].id);
-    }
     return out.slice(0, 8);
   }
   function travelPlan(w, fromId, toId) {
@@ -529,13 +524,13 @@
   function mapSvg(w, conv, layerKind) {
     ensureWorldMap(w);
     var L = layerOf(w, layerKind || 'terrain');
-    var W = 560, H = 360, PAD = 26;
+    var W = 440, H = 300, PAD = 22;
     function px(v) { return PAD + (Math.max(0, Math.min(100, v)) / 100) * (W - PAD * 2); }
     function py(v) { return PAD + (Math.max(0, Math.min(100, v)) / 100) * (H - PAD * 2); }
     var byId = {}; L.nodes.forEach(function (n) { byId[n.id] = n; });
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="vmap" role="img" aria-label="' + esc(layerName(L.kind)) + '">';
-    svg += '<defs><pattern id="gridp" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M 28 0 L 0 0 0 28" fill="none" stroke="rgba(176,138,79,.18)" stroke-width="1"/></pattern></defs>';
-    svg += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gridp)" rx="10"/>';
+    svg += '<defs><pattern id="gridp" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(176,138,79,.18)" stroke-width="1"/></pattern></defs>';
+    svg += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gridp)"/>';
     L.edges.forEach(function (e) {
       var a = byId[e.a], b = byId[e.b]; if (!a || !b) return;
       var da = a.locId ? isDiscovered(w, a.locId) : a.revealed;
@@ -544,7 +539,7 @@
       var dash = (da && db) ? '' : ' stroke-dasharray="4 5"';
       svg += '<line x1="' + px(a.x) + '" y1="' + py(a.y) + '" x2="' + px(b.x) + '" y2="' + py(b.y) + '" stroke="rgba(176,138,79,' + op + ')" stroke-width="' + (e.kind === 'road' ? 2.4 : 1.6) + '"' + dash + '/>';
       if (e.kind === 'road' && e.steps > 1) {
-        svg += '<text x="' + ((px(a.x) + px(b.x)) / 2) + '" y="' + ((py(a.y) + py(b.y)) / 2 - 4) + '" text-anchor="middle" font-size="8" fill="#a89b88">' + e.steps + ' 程</text>';
+        svg += '<text x="' + ((px(a.x) + px(b.x)) / 2) + '" y="' + ((py(a.y) + py(b.y)) / 2 - 4) + '" text-anchor="middle" font-size="11" fill="#a89b88">' + e.steps + ' 程</text>';
       }
     });
     L.nodes.forEach(function (n) {
@@ -553,15 +548,15 @@
       var X = px(n.x), Y = py(n.y);
       var col = nodeKindColor(n.kind);
       if (shown) {
-        if (cur) svg += '<circle cx="' + X + '" cy="' + Y + '" r="13" fill="none" stroke="#d95a3e" stroke-width="2" opacity=".55"/>';
-        svg += '<circle cx="' + X + '" cy="' + Y + '" r="' + (cur ? 7 : 5.5) + '" fill="' + col + '" stroke="#fffaf0" stroke-width="2"/>';
+        if (cur) svg += '<circle cx="' + X + '" cy="' + Y + '" r="12" fill="none" stroke="#d95a3e" stroke-width="2" opacity=".55"/>';
+        svg += '<circle cx="' + X + '" cy="' + Y + '" r="' + (cur ? 8 : 6.5) + '" fill="' + col + '" stroke="#fffaf0" stroke-width="2"/>';
         var label = brief(n.name, 9);
-        svg += '<text x="' + (X + 10) + '" y="' + (Y + 3.5) + '" font-size="10.5" fill="#3A322A" font-family="serif" paint-order="stroke" stroke="rgba(255,250,240,.9)" stroke-width="3">' + esc(label) + '</text>';
+        svg += '<text x="' + (X + 10) + '" y="' + (Y + 3.5) + '" font-size="15" fill="#3A322A" font-family="serif" paint-order="stroke" stroke="rgba(255,250,240,.92)" stroke-width="4">' + esc(label) + '</text>';
       } else {
         svg += '<circle cx="' + X + '" cy="' + Y + '" r="3.2" fill="none" stroke="rgba(140,120,90,.45)" stroke-width="1.2" stroke-dasharray="2 3"/>';
       }
     });
-    svg += '<text x="' + (W - 16) + '" y="22" text-anchor="end" font-size="10" fill="#B08A4F" font-family="serif">N ↑</text>';
+    svg += '<text x="' + (W - 12) + '" y="20" text-anchor="end" font-size="13" fill="#B08A4F" font-family="serif">N ↑</text>';
     svg += '</svg>';
     return svg;
   }
@@ -741,17 +736,16 @@
     var from = locById(w, conv.locId) || locsOf(w)[0];
     var to = target; if (typeof target === 'string') to = locById(w, target) || locByName(w, target);
     if (!to) return false;
+    if (!isDiscovered(w, to.id)) { toast('还没有人带你去过' + to.name + '。先在四周探索，或向人打听。'); return false; }
     if (to.id === from.id) { toast('你已经在' + to.name + '。'); return false; }
-    revealNode(w, to.id);
     var plan = travelPlan(w, from.id, to.id);
     if (!plan) return false;
+    conv.aiOptions = null;
     var prog = 1;
     if (conv.travel && conv.travel.to === to.id) prog = conv.travel.progress + 1;
-    revealNode(w, to.id);
     if (prog < plan.steps) {
       conv.travel = { to: to.id, name: to.name, progress: prog, total: plan.steps, via: plan.via };
       conv.tick++; if (pluginOnConv(conv, 'time')) advanceTime(conv, 15);
-      revealNode(w, to.id);
       var ch = charForConv(conv);
       pushLog(conv, { kind: 'player', tick: conv.tick, text: '前往' + to.name });
       pushLog(conv, { kind: 'system', tick: conv.tick, text: '行进中：前往' + to.name + '（' + prog + '/' + plan.steps + '）。' + (plan.via ? '途经' + plan.via + '。' : '') });
@@ -899,6 +893,7 @@
     var conv = S.conversations[convId]; if (!conv) return;
     var w = composeWorld(conv); if (!w) return;
     ensureConvStarted(conv, w);
+    conv.aiOptions = null;
     revealForText(w, text);
     var loc = locById(w, conv.locId) || locsOf(w)[0];
     var ch = charForConv(conv);
@@ -927,6 +922,8 @@
       var nat20 = roll === 20, nat1 = roll === 1; var ok = total >= dc; if (nat20) ok = true; if (nat1) ok = false;
       check = { label: rule.name + '检定', stat: rule.stat, modName: rule.name, mod: mod, dc: dc, roll: roll, rolls: rolls, mode: mode, total: total, ok: ok, nat20: nat20, nat1: nat1 };
       pushLog(conv, { kind: 'dice', tick: turn, roll: roll, rolls: rolls, mode: mode, mod: mod, modName: rule.name, dc: dc, total: total, ok: ok, nat20: nat20, nat1: nat1 });
+      conv.rollView = { value: roll, label: rule.name + '检定 · ' + (ok ? '成功' : '失败'), formula: 'd20 ' + roll + ' + ' + rule.name + ' ' + mod + ' = ' + total + ' · 难度 ' + dc, note: mode === 'advantage' ? '优势：取两次中的高值' : mode === 'disadvantage' ? '劣势：取两次中的低值' : '' };
+      conv.rollSeq = (conv.rollSeq || 0) + 1;
       addMemory(conv, { text: rule.name + '检定' + (mode === 'advantage' ? '（优势）' : mode === 'disadvantage' ? '（劣势）' : '') + '：d20=' + roll + '，' + rule.name + '=' + mod + '，合计 ' + total + '，难度 ' + dc + '，' + (ok ? '成功' : '失败'), weight: 0.26, kind: 'dice', tick: turn, locId: loc.id });
       if (!ok) {
         conv.stats[rule.stat] = Math.max(0, Number(conv.stats[rule.stat] || 0) - 1);
@@ -956,6 +953,7 @@
           conv.updatedAt = now(); save(); BUSY = false;
           if (!ok || !got) toast('在线叙事没有返回，已按本地规则继续。');
           render();
+          generateSceneOptions(conv, w, loc, ch);
         }
       });
       return;
@@ -975,12 +973,13 @@
     if (BUSY) return;
     var input = $('#action-input'); if (!input) return;
     var text = input.value.trim(); if (!text) { toast('先写下你要做什么。'); input.focus(); return; }
-    input.value = ''; runTurn(convId, text);
+    input.value = ''; S.ui.sceneTab = '现场'; runTurn(convId, text);
   }
   function restScene(convId) {
     var conv = S.conversations[convId]; if (!conv) return;
+    if (!conv.downed) { toast('只有倒下后才需要休整：不会凭空恢复属性。'); return; }
     conv.stats.body = Math.min(10, conv.stats.body + 3); conv.stats.sanity = Math.min(10, conv.stats.sanity + 1);
-    if (conv.downed && conv.stats.body > 0) conv.downed = false;
+    conv.downed = false;
     conv.tick++; if (pluginOnConv(conv, 'time')) advanceTime(conv, 30);
     pushLog(conv, { kind: 'system', tick: conv.tick, text: '你停下来休整了一阵：体质 ' + conv.stats.body + '，理智 ' + conv.stats.sanity + '。' });
     pushLog(conv, { kind: 'narr', tick: conv.tick, text: '你把呼吸放缓，检查了身上的伤。又过了一会儿，才重新站起来。' });
@@ -1222,7 +1221,6 @@
     if (convs.length) chips += '<span class="chip">' + convs.length + ' 对话</span>';
     chips += '<span class="chip">难度 ' + esc(w.difficulty || '中') + '</span>';
     return '<article class="panel world-card">' +
-      '<div class="cover" style="background-image:url(' + esc(coverFor(w)) + ')"></div>' +
       '<div class="brief">' +
         '<div class="eyebrow">' + (isDlc ? 'WORLD DLC / 世界书补丁' : 'WORLD FILE / 世界书') + ' · ' + esc(w.author || '旅人') + '</div>' +
         '<h3>' + esc(w.name) + '</h3>' +
@@ -1237,7 +1235,7 @@
     return '<div class="panel empty"><div class="eyebrow">THE FIRST SHELF / 第一本书</div>' +
       '<h3>书架上还没有书，正好由你来写第一本。</h3>' +
       '<p>引擎已经装好：主世界书、DLC 世界书、剧本、D20 判定、角色卡与事件记忆都在。写一个地方，带一个人走进去；关掉程序再回来，他们仍然记得。</p>' +
-      '<div class="btn-row"><a class="btn primary big" href="#/create">写第一本世界书 →</a><a class="btn" href="#/tutorial">打开新手教程</a></div></div>';
+      '<div class="btn-row"><a class="btn primary big cta" href="#/create"><span class="cta-zh">写第一本世界书</span><span class="cta-en">Create a World</span></a><a class="btn cta" href="#/tutorial"><span class="cta-zh">打开新手教程</span><span class="cta-en">First Steps</span></a></div></div>';
   }
 
   function pageHome() {
@@ -1247,10 +1245,9 @@
         '<div class="kicker-row"><span class="eyebrow">A LIBRARY OF IMAGINED WORLDS</span></div>' +
         '<h1 class="display">挑一本书，<span class="coral">再走进去。</span><span class="underline"></span></h1>' +
         '<p class="lead">这不是一间聊天室，而是一座有年表、有势力、有规矩的藏书楼。每一本书都是一个能走进去的世界：主世界书、DLC 补丁、剧本与角色，最后写进每一场互不干扰的对话存档。</p>' +
-        '<div class="btn-row">' + (mains.length ? '<a class="btn primary big" href="#/dialogue">继续一场对话 →</a><a class="btn big" href="#/worlds">逛逛书架</a>' : '<a class="btn primary big" href="#/create">写第一本世界书 →</a><a class="btn big" href="#/tutorial">打开新手教程</a>') + '</div>' +
+        '<div class="btn-row">' + (mains.length ? '<a class="btn primary big cta" href="#/dialogue"><span class="cta-zh">继续一场对话</span><span class="cta-en">Continue the Story</span></a><a class="btn big cta" href="#/worlds"><span class="cta-zh">逛逛书架</span><span class="cta-en">Browse the Shelves</span></a>' : '<a class="btn primary big cta" href="#/create"><span class="cta-zh">写第一本世界书</span><span class="cta-en">Create a World</span></a><a class="btn big cta" href="#/tutorial"><span class="cta-zh">打开新手教程</span><span class="cta-en">First Steps</span></a>') + '</div>' +
       '</div>' +
-      '<div class="hero-art" style="background-image:url(art/hero.jpg)">' +
-        '<div class="hero-cap">EVERY WORLD IS A BOOK; EVERY CHOICE, A PAGE.</div>' +
+      '<div class="hero-art ledger">' +
         '<div class="stat-box">' +
           '<div class="stat-row"><span class="k">WORLDS / 世界</span><span class="v">' + pad(st.worlds) + '</span></div>' +
           '<div class="stat-row"><span class="k">DLC / 世界书补丁</span><span class="v">' + pad(st.dlc) + '</span></div>' +
@@ -1277,9 +1274,9 @@
       html += '<div class="section-head"><div class="left"><span class="section-title">THE FIRST SHELF / 第一本书</span></div></div>' + emptyShelfHtml();
     }
     html += '<div class="features">' +
-      '<article class="panel feature"><img src="art/world.jpg" alt=""><div class="body"><h4>主世界书 + DLC</h4><p>主书写舞台，DLC 是增量补丁：只追加新地点、新规则、新传说，主书优先。</p></div></article>' +
-      '<article class="panel feature"><img src="art/scene.jpg" alt=""><div class="body"><h4>剧本与对话</h4><p>剧本给开局、三幕与钩子；每场对话独立存档，同一本书可以开任意多场。</p></div></article>' +
-      '<article class="panel feature"><img src="art/map.jpg" alt=""><div class="body"><h4>多层地图与时间</h4><p>地形、气候、政区、路线四层向量图；每回合 +10 分钟，旅行 +15 分钟，30 天换季。</p></div></article>' +
+      '<article class="panel feature"><div class="body"><h4>主世界书 + DLC</h4><p>主书写舞台，DLC 是增量补丁：只追加新地点、新规则、新传说，主书优先。</p></div></article>' +
+      '<article class="panel feature"><div class="body"><h4>剧本与对话</h4><p>剧本给开局、三幕与钩子；每场对话独立存档，同一本书可以开任意多场。</p></div></article>' +
+      '<article class="panel feature"><div class="body"><h4>多层地图与时间</h4><p>地形、气候、政区、路线四层向量图；每回合 +10 分钟，旅行 +15 分钟，30 天换季。</p></div></article>' +
       '</div>';
     return html;
   }
@@ -1346,7 +1343,7 @@
     var scripts = scriptsFor(w.id);
     var dlcs = w.kind === 'dlc' ? [] : dlcsOf(w.id);
     var convs = convsOfWorld(w.id);
-    var html = '<div class="banner" style="background-image:url(' + esc(coverFor(w)) + ')">' +
+    var html = '<div class="banner">' +
       '<div class="banner-actions"><a class="btn small" href="#/worlds">← 世界书广场</a></div>' +
       '<div class="eyebrow">' + (w.kind === 'dlc' ? 'DLC WORLD FILE / 世界书补丁' : 'WORLD FILE / 世界书') + ' · ' + esc(w.era || '未记年') + '</div>' +
       '<h2>' + esc(w.name) + '</h2>' +
@@ -1507,6 +1504,168 @@
     return '<div class="bars">' + rows + '</div>';
   }
 
+  /* ---------- v2.1 书页对话页：角色状态 / 日志 / 骰子 / 选项 ---------- */
+  var NV_FIGHT_RE = /(攻击|动手|拔剑|砍|刺|踢|推倒|拽|撬|开枪|射|杀|搏斗|格斗|厮杀|砸|挡|打|抓|挥刀|出拳)/;
+  var NV_FIGHT_WORD = /(攻击|拔剑|砍|刺|开枪|射|杀|搏斗|格斗|厮杀|砸|挡|打|抓|挥刀|出拳|刀光|剑|枪|血|伤|守卫|躲|闪|格挡|倒地|负伤|击中|枪声)/;
+  function sceneInCombat(conv) {
+    var ps = (conv.log || []).filter(function (e) { return e.kind === 'player'; }).slice(-3);
+    for (var i = 0; i < ps.length; i++) if (NV_FIGHT_RE.test(ps[i].text || '')) return true;
+    return false;
+  }
+  function sceneJournal(conv) {
+    var log = conv.log || [];
+    var combat = sceneInCombat(conv);
+    var rows;
+    if (combat) {
+      rows = log.filter(function (e) {
+        if (e.kind === 'dice') return true;
+        if (e.kind === 'player') return NV_FIGHT_RE.test(e.text || '');
+        return (e.kind === 'narr' || e.kind === 'system') && NV_FIGHT_WORD.test(e.text || '');
+      }).slice(-9);
+      if (!rows.length) rows = log.slice(-7);
+    } else {
+      rows = log.filter(function (e) { return e.kind !== 'dice'; }).slice(-7);
+    }
+    return { combat: combat, rows: rows };
+  }
+  function sceneJournalText(e) {
+    if (e.kind === 'dice') return 'd20 ' + e.roll + ' + ' + (e.modName || '') + ' ' + e.mod + ' = ' + e.total + ' · 难度 ' + e.dc + ' · ' + (e.ok ? '成功' : '失败');
+    if (e.kind === 'player') return '你：' + (e.text || '');
+    return brief(e.text || (e.pending ? '正在落笔…' : ''), 64);
+  }
+  function sceneJournalHtml(conv) {
+    var j = sceneJournal(conv);
+    var rows = j.rows.map(function (e) {
+      var tag = e.kind === 'dice' ? '检定' : e.kind === 'player' ? '你' : e.kind === 'narr' ? '旁白' : e.kind === 'system' ? '系统' : e.kind === 'travel' ? '移动' : '记录';
+      return '<div class="jrow j-' + esc(e.kind || '') + '"><span class="jtag">' + tag + '</span><span class="jtxt">' + esc(sceneJournalText(e)) + '</span></div>';
+    }).join('');
+    return '<section class="dk-box dk-log"><div class="dk-head"><span class="eyebrow">TIME / 时间与日志</span><span class="dk-meta"><span class="jmode' + (j.combat ? ' combat' : '') + '">' + (j.combat ? '战斗' : '日常') + '</span></span></div>' +
+      '<div class="dk-sub">' + esc(timeLabel(conv)) + ' · ' + (j.combat ? '战斗日志' : '日常日志') + '</div>' +
+      '<div class="jlist">' + (rows || '<p class="hint">还没有日志。</p>') + '</div></section>';
+  }
+  function sceneStatusHtml(conv, w, ch, loc) {
+    var html = '<section class="dk-box dk-status"><div class="dk-head"><span class="eyebrow">CHARACTER / 角色状态</span><span class="dk-meta">玩家</span></div>';
+    html += '<div class="dk-who"><span class="avatar" style="background:' + safeColor(ch.color) + '">' + esc(initial(ch.name)) + '</span><div><b>' + esc(ch.name) + '</b><div class="hint">' + esc(w.name) + ' · ' + esc(loc.name) + '</div></div></div>';
+    html += statBars(conv.stats.body, conv.stats.sanity, conv.stats.fame);
+    html += '<div class="st-state">状态：' + (conv.downed ? '倒地 · 需要休整' : '正常') + ' · 只能从剧情里获得物品与成长</div>';
+    html += '<div class="dk-sec">物品 / INVENTORY</div>';
+    if ((conv.inventory || []).length) {
+      html += '<ul class="dk-inv">' + conv.inventory.slice(-6).map(function (it) { return '<li><b>' + esc(it.name) + '</b>' + (it.note ? '<span>' + esc(brief(it.note, 18)) + '</span>' : '') + '</li>'; }).join('') + '</ul>';
+    } else html += '<div class="hint">还空着。捡到东西会记在这里。</div>';
+    html += '<div class="dk-sec">队伍 / PARTY</div><div class="hint">目前独行。同行者与可招募的人会出现在剧情里。</div>';
+    html += '</section>';
+    return html;
+  }
+  function latestRollView(conv) {
+    if (conv.rollView) return conv.rollView;
+    var last = null;
+    (conv.log || []).forEach(function (e) { if (e.kind === 'dice') last = e; });
+    if (!last) return null;
+    return { value: last.roll, label: (last.modName || '') + '检定 · ' + (last.ok ? '成功' : '失败'), formula: 'd20 ' + last.roll + ' + ' + (last.modName || '') + ' ' + last.mod + ' = ' + last.total + ' · 难度 ' + last.dc, note: last.mode === 'advantage' ? '优势：取两次中的高值' : last.mode === 'disadvantage' ? '劣势：取两次中的低值' : '' };
+  }
+  function sceneDiceHtml(conv) {
+    var rv = latestRollView(conv);
+    var num = rv ? rv.value : '—';
+    var label = rv ? rv.label : '等待第一枚骰子';
+    var formula = rv ? rv.formula : '检定、战斗或命运骰的结果会落在这里。';
+    var note = rv && rv.note ? rv.note : '骰子只决定当下；它不替你写下一句话。';
+    return '<section class="dk-box dk-dice" id="deck-roll" data-seq="' + esc(String(conv.rollSeq || 0)) + '" data-val="' + esc(String(rv ? rv.value : '')) + '">' +
+      '<div class="dice-wrap"><div class="die-ring"><div class="die-num">' + esc(String(num)) + '</div><div class="die-cap">D20</div></div>' +
+      '<div class="dice-copy"><div class="eyebrow">DICE / 投骰</div><b class="dice-label">' + esc(label) + '</b><div class="dice-formula">' + esc(formula) + '</div><div class="dice-note">' + esc(note) + '</div></div></div>' +
+      '<button type="button" class="btn small dice-btn" data-act="roll" data-id="' + esc(conv.id) + '"' + (BUSY ? ' disabled' : '') + '>投一次 d20 · 命运骰（不计入判定）</button></section>';
+  }
+  function sceneFallbackOptions(w, loc, conv) {
+    var out = [];
+    function add(t) { t = String(t || '').trim(); if (t && out.indexOf(t) < 0 && out.length < 5) out.push(t); }
+    if (loc) {
+      add('先看四周，再决定碰什么');
+      add('检查' + brief(loc.name, 8) + '的痕迹');
+      if (loc.hook) add('顺着线索查下去');
+      var opts = travelOptions(w, conv);
+      if (opts.length) add('前往' + opts[0].name + '看看');
+    }
+    add('回想一下最近的线索'); add('原地等一会儿，听听动静'); add('找个安全的地方整理思绪'); add('检查一下自己身上的物品');
+    return out.slice(0, 5);
+  }
+  function parseSceneOptions(text, fallback) {
+    var out = [];
+    function add(t) { t = String(t || '').replace(/^["“”'‘’\s]+|["“”'‘’\s]+$/g, '').replace(/\s+/g, ' ').trim(); if (t.length >= 2 && t.length <= 36 && out.indexOf(t) < 0 && out.length < 5) out.push(t); }
+    String(text || '').replace(/```/g, '').split(/\r?\n/).forEach(function (line) {
+      var t = line.replace(/^\s*(?:[-*•·]+|\d+\s*[.、)）:：]|[①②③④⑤⑥]|选项\s*\d*\s*[:：])\s*/, '').trim();
+      if (t) add(t);
+    });
+    (fallback || []).forEach(add);
+    return out.slice(0, 5);
+  }
+  function generateSceneOptions(conv, w, loc, ch) {
+    if (!conv || !w || !loc || !onlineReady()) return;
+    if (BUSY) return;
+    var tick = conv.tick || 1;
+    var tok = tick + '|' + (conv.locId || '') + '|' + Date.now() + '|' + Math.random();
+    if (conv._optPending && conv._optPending.tick === tick && conv._optPending.loc === conv.locId) return;
+    conv._optPending = { tick: tick, loc: conv.locId, tok: tok };
+    var fallback = sceneFallbackOptions(w, loc, conv);
+    var recent = (conv.log || []).filter(function (e) { return e.kind === 'narr' || e.kind === 'player' || e.kind === 'dice'; }).slice(-6).map(function (e) {
+      return (e.kind === 'player' ? '玩家：' : e.kind === 'dice' ? '检定：' : '旁白：') + brief(sceneJournalText(e).replace(/^你：/, ''), 90);
+    }).join('\n');
+    var script = convScript(conv);
+    var system = '你是《夜航 · 世界书》的跑团主持人助手。根据世界书与最近剧情，为玩家写出接下来可以采取的 5 个行动选项。要求：只输出 5 行中文，每行一个选项，不超过 20 字；不加编号、不加解释；每个选项都要具体、能直接输入执行，覆盖观察、交谈、移动或冒险等不同方向；不要替玩家直接决定结果。';
+    var user = '世界书：' + w.name + '\n地点：' + loc.name + '（' + brief(loc.desc || '', 60) + '）';
+    if (script) { var line = scriptActiveLine(conv); if (line) user += '\n当前幕：' + brief(line, 80); }
+    user += '\n最近剧情：\n' + recent + '\n\n请给出接下来的 5 个行动选项。';
+    streamChat({ apiKey: S.settings.apiKey, baseUrl: S.settings.baseUrl, model: S.settings.model, system: system, user: user,
+      onDelta: function () {},
+      onDone: function (ok, full) {
+        if (conv._optPending && conv._optPending.tok === tok) conv._optPending = null;
+        var items = parseSceneOptions(ok ? full : '', fallback);
+        conv.aiOptions = { tick: tick, locId: conv.locId, items: items };
+        conv.updatedAt = now(); save();
+        var r = parseHash();
+        if (r.page === 'scene' && r.args[0] === conv.id) render();
+      }
+    });
+  }
+  function sceneOptionsHtml(conv, w, loc) {
+    var html = '<section class="dk-box dk-choices"><div class="dk-head"><span class="eyebrow">CHOICES / 行动选项</span><span class="dk-meta">每轮 5 个</span></div>';
+    if (!onlineReady()) return html + '<p class="hint">填入 API Key 后，每轮结束会由模型按剧情给出 5 个行动选项；现在可以直接在对话框里输入行动。</p></section>';
+    var o = conv.aiOptions;
+    if (o && o.tick === conv.tick && o.locId === conv.locId && o.items && o.items.length) {
+      html += o.items.slice(0, 5).map(function (t, i) {
+        return '<button type="button" class="choice-opt" data-act="choice" data-text="' + esc(t) + '"' + (BUSY ? ' disabled' : '') + '><span class="opt-num">' + ['一', '二', '三', '四', '五'][i] + '</span>' + esc(t) + '</button>';
+      }).join('');
+    } else {
+      html += '<p class="hint">' + (BUSY ? '旁白落定后，会生成 5 个行动选项…' : '正在为下一回合想 5 个选项…') + '</p>';
+    }
+    return html + '</section>';
+  }
+  function sceneMapHtml(w, conv) {
+    var opts = travelOptions(w, conv);
+    var tlist = opts.map(function (l) { return '<button type="button" class="btn small" data-act="travel" data-id="' + esc(conv.id) + '" data-loc="' + esc(l.id) + '">→ ' + esc(l.name) + '</button>'; }).join('');
+    if (!tlist) tlist = '<span class="hint">附近还没有被点亮的地点。</span>';
+    return '<section class="dk-box dk-map"><div class="dk-head"><span class="eyebrow">MAP / 地图</span><span class="dk-meta">探索点亮</span></div>' + mapBlock(w, conv) + '<div class="travel-list">' + tlist + '</div><div class="hint">' + (conv.travel ? '当前行进：' + esc(conv.travel.name) + '（' + conv.travel.progress + '/' + conv.travel.total + '）' : '走到已点亮的地点需要回合；未到时会停在途中。') + '</div></section>';
+  }
+  function sceneComposerHtml(conv) {
+    if (conv.downed) return '<div class="downed-box"><span>你倒下了。先休整一下，再继续。</span><button type="button" class="btn primary small" data-act="rest" data-id="' + esc(conv.id) + '">休整（体质 +3）</button></div>';
+    return '<div class="composer"><textarea class="composer-input" id="action-input" rows="2" maxlength="500" placeholder="' + (BUSY ? '正在落笔，请稍候…' : '你要做什么？说，或者做。') + '"' + (BUSY ? ' disabled' : '') + '></textarea><button type="button" class="btn primary" id="btn-send"' + (BUSY ? ' disabled' : '') + '>' + (BUSY ? '落笔中…' : '执行 →') + '</button></div>';
+  }
+  function animateDice(rollEl, finalVal) {
+    if (!rollEl) return;
+    var num = rollEl.querySelector('.die-num'); if (!num) return;
+    if (document.body.classList.contains('motion-reduce') || isNaN(Number(finalVal))) { num.textContent = String(finalVal); return; }
+    rollEl.classList.add('rolling');
+    var n = 0;
+    var iv = setInterval(function () {
+      num.textContent = String(1 + Math.floor(Math.random() * 20));
+      if (++n >= 13) {
+        clearInterval(iv);
+        num.textContent = String(finalVal);
+        rollEl.classList.remove('rolling');
+        num.classList.add('settled');
+        setTimeout(function () { num.classList.remove('settled'); }, 450);
+      }
+    }, 55);
+  }
+
   function logEntry(e, ch) {
     var idAttr = esc(e.id || '');
     if (e.kind === 'narr') {
@@ -1609,8 +1768,8 @@
         return '<div class="inv-item"><div class="inv-main"><b>' + esc(it.name) + '</b>' + (it.note ? '<span>' + esc(it.note) + '</span>' : '') + '<em>T' + esc(String(it.tick || 0)) + '</em></div><button type="button" class="btn small" data-act="inv-remove" data-id="' + esc(conv.id) + '" data-item="' + esc(it.id) + '">移除</button></div>';
       }).join('');
       return '<div class="memory-head"><span class="eyebrow">INVENTORY / 物品栏</span><span class="muted small">共 ' + (conv.inventory || []).length + ' 件 · 跨地点保留</span></div>' +
-        '<div class="inline-form"><input class="input" id="inv-name" maxlength="40" placeholder="物品名，例如：生锈的钥匙"><input class="input" id="inv-note" maxlength="120" placeholder="一句话注记（可选）"><button type="button" class="btn primary" data-act="inv-add" data-id="' + esc(conv.id) + '">记下</button></div>' +
-        (invHtml ? '<div class="inv-list">' + invHtml + '</div>' : '<p class="muted">物品栏是空的。捡到东西、收到信物、拿到钥匙，都可以记在这里；旁白也能看到它们。</p>');
+        (invHtml ? '<div class="inv-list">' + invHtml + '</div>' : '<p class="muted">物品栏是空的。捡到东西、收到信物、拿到钥匙，都会记在这里；旁白也能看到它们。</p>') +
+        '<p class="hint" style="margin-top:8px">物品只能从剧情里获得，不能手动添加。</p>';
     }
     if (tab === '剧本') {
       var cs = convScripts(conv);
@@ -1640,21 +1799,18 @@
         '<div style="flex:1"><b>' + p.icon + ' ' + esc(p.name) + '</b><div class="hint" style="margin-top:2px">' + esc(p.desc) + '</div></div>' +
         '<label class="choice" style="flex:0 0 auto"><input type="checkbox" data-act="plugin-toggle" data-id="' + esc(conv.id) + '" data-pid="' + esc(p.id) + '"' + (on ? ' checked' : '') + '> ' + (on ? '启用' : '关闭') + '</label></div>';
     }).join('');
-    var facts = (conv.facts || []).map(function (f, i) {
-      return '<div class="inv-item"><div class="inv-main"><b>' + esc(f) + '</b></div><button type="button" class="btn small" data-act="fact-remove" data-id="' + esc(conv.id) + '" data-idx="' + i + '">移除</button></div>';
-    }).join('');
     var wfacts = (w.facts || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('');
     return '<div class="memory-head"><span class="eyebrow">SCENE SETTINGS / 设定</span><span class="muted small">' + esc(w.name) + '</span></div>' +
       '<div class="hint" style="margin-bottom:8px">这些插件只影响本场对话；世界书详情里的插件是这本书所有新对话的默认值。</div>' +
       '<div class="plugin-list" style="margin-bottom:14px">' + pluginsHtml + '</div>' +
-      '<div class="section-title" style="margin-bottom:6px">WORLD INPUT / 世界设定</div>' +
-      '<div class="inline-form"><input class="input" id="fact-text" maxlength="300" placeholder="往世界里投一条设定或事件，例如：灯塔只在退潮时亮"><button type="button" class="btn primary" data-act="fact-add" data-id="' + esc(conv.id) + '">记下</button></div>' +
-      (facts ? '<div class="inv-list">' + facts + '</div>' : '<p class="muted">还没有额外设定。写下一条，下次旁白就会知道它。</p>') +
-      (wfacts ? '<div class="hint" style="margin-top:8px">世界书自带设定：</div><ul class="hook-list">' + wfacts + '</ul>' : '') +
+      '<div class="section-title" style="margin-bottom:6px">WORLD LORE / 世界设定</div>' +
+      '<p class="hint">世界设定属于世界书，进入对话后只读。想改设定，请到世界书页面修订；这里不能临时往世界里加设定。</p>' +
+      (wfacts ? '<ul class="hook-list">' + wfacts + '</ul>' : '') +
       '<div class="divider"></div>' +
       '<div class="hint">当前时间：' + esc(timeLabel(conv)) + '（时间插件' + (pluginOnConv(conv, 'time') ? '已启用' : '已关闭') + '）</div>' +
       '<div class="hint">当前视角：' + esc(povName(conv.pov)) + ' · 角色：' + esc(ch.name) + '</div>' +
-      '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn small" data-act="rest" data-id="' + esc(conv.id) + '">休整一阵</button><button type="button" class="btn small danger" data-act="del-conv" data-id="' + esc(conv.id) + '">删除这場对话</button></div>';
+      '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn small danger" data-act="del-conv" data-id="' + esc(conv.id) + '">删除这场对话</button></div>' +
+      '<div class="hint" style="margin-top:6px">属性只在剧情检定、受伤与倒下后的休整里变化，不能手动恢复。</div>';
   }
 
   function pageScene(convId) {
@@ -1673,48 +1829,55 @@
     var onSheet = pluginOnConv(conv, 'sheet');
     var onInv = pluginOnConv(conv, 'inventory');
     var onTime = pluginOnConv(conv, 'timeline');
-    var onInput = pluginOnConv(conv, 'worldinput');
-    var onArt = pluginOnConv(conv, 'sceneart');
     var onClock = pluginOnConv(conv, 'time');
     var script = convScript(conv);
 
-    var tabs = ['现场'];
-    tabs.push('记忆');
+    var tabs = ['记忆'];
     if (onTime) tabs.push('时线');
     if (onInv) tabs.push('物品');
     if (script) tabs.push('剧本');
     tabs.push('设定');
-    var tab = S.ui.sceneTab;
-    if (tabs.indexOf(tab) < 0) tab = '现场';
-    var tabsHtml = '<div class="tabs">' + tabs.map(function (t) { return '<button type="button" class="tab' + (t === tab ? ' active' : '') + '" data-act="scene-tab" data-tab="' + t + '">' + t + '</button>'; }).join('') + '</div>';
-    var body = sceneTabBody(conv, w, loc, ch, tab, onTime, onInv, onSheet);
+    var tab = S.ui.sceneTab && tabs.indexOf(S.ui.sceneTab) >= 0 ? S.ui.sceneTab : '';
+    var toolsHtml = '<div class="scene-tools"><span class="eyebrow">APPENDIX / 附录</span>' + tabs.map(function (t) {
+      return '<button type="button" class="tab' + (t === tab ? ' active' : '') + '" data-act="scene-tab" data-tab="' + t + '">' + t + '</button>';
+    }).join('') + (tab ? '<button type="button" class="tab active" data-act="scene-tab" data-tab="现场">收起 ×</button>' : '') + '</div>';
 
-    var leftChar = '';
-    if (onSheet) {
-      leftChar = '<div class="panel char-panel"><div class="head"><span class="avatar big" style="background:' + safeColor(ch.color) + '">' + esc(initial(ch.name)) + '</span><div class="name">' + esc(ch.name) + '</div><div class="sub">' + esc(ch.role || '无籍旅人') + ' · ' + esc(w.name) + ' / 现场</div></div>' + statBars(conv.stats.body, conv.stats.sanity, conv.stats.fame) + (ch.gear ? '<p class="quote">装备：' + esc(ch.gear) + '</p>' : '') + (ch.desc ? '<p class="quote">「' + esc(ch.desc) + '」</p>' : '') + '<button type="button" class="btn small" style="width:100%;margin-top:8px" data-act="rest" data-id="' + esc(conv.id) + '">休整一阵</button></div>';
-    } else {
-      leftChar = '<div class="panel panel-pad"><div class="hint">角色面板插件已关闭，属性仍会在后台记录。</div></div>';
-    }
-    var invMini = '';
-    if (onInv && (conv.inventory || []).length) {
-      invMini = '<div class="panel panel-pad inv-mini"><h4>随身物品 / ' + conv.inventory.length + '</h4>' + conv.inventory.slice(-6).map(function (it) { return '<div class="inv-mini-row"><b>' + esc(it.name) + '</b>' + (it.note ? '<span>' + esc(it.note) + '</span>' : '') + '</div>'; }).join('') + '</div>';
-    }
     var chips = ['<span class="chip dark">第 ' + esc(String(conv.tick || 1)) + ' 回合</span>'];
     if (onClock) chips.push('<span class="chip dark">' + esc(timeLabel(conv)) + '</span>');
     (conv.dlcIds || []).forEach(function (id) { if (S.worlds[id]) chips.push('<span class="chip dark">DLC: ' + esc(S.worlds[id].name) + '</span>'); });
     if (script) chips.push('<span class="chip dark">剧本: ' + esc(script.title) + '</span>');
     chips.push('<span class="chip dark">在场: ' + esc(ch.name) + '</span>');
     chips.push('<span class="chip dark">视角 · ' + esc(povName(conv.pov)) + '</span>');
-    chips.push('<span class="chip dark">SPACE ' + esc(conv.id + '/' + loc.id) + '</span>');
-    var banner = '<section class="banner scene-banner" style="background-image:url(' + esc(coverFor(w)) + ')">' +
+    var banner = '<section class="banner scene-banner">' +
       '<div class="banner-actions"><a class="btn" href="#/dialogue">← 对话列表</a></div>' +
       '<div class="eyebrow">' + esc(w.name) + ' · 第 ' + esc(String(conv.tick || 1)) + ' 回合' + (script ? ' · 《' + esc(script.title) + '》' : '') + '</div>' +
       '<h2>' + esc(loc.name) + '</h2>' +
       '<div class="sub">' + esc(loc.desc || '') + (loc.hook ? ' ' + esc(loc.hook) + '。' : '') + '</div>' +
       '<div class="chips">' + chips.join('') + '</div>' +
-      (onSheet ? '<div class="stats-banner"><span class="chip dark">体质 ' + conv.stats.body + '/10</span><span class="chip dark">理智 ' + conv.stats.sanity + '/10</span><span class="chip dark">声望 ' + conv.stats.fame + '/10</span></div>' : '') +
       '</section>';
-    return banner + '<div class="scene-grid' + (onArt ? ' scene-art' : '') + '"><aside class="scene-left">' + leftChar + invMini + '</aside><div class="scene-main"><div class="panel log-panel">' + tabsHtml + body + '</div></div></div>';
+
+    var midTools = ['记忆'];
+    if (script) midTools.push('剧本');
+    midTools.push('设定');
+    var midHead = '<div class="dk-dialog-head"><div><span class="eyebrow">DIALOGUE / 对话框</span><span class="dk-sub">' + (onlineReady() ? '在线 · 模型叙事' : '离线 · 本地规则') + ' · ' + esc(povName(conv.pov)) + ' · ' + esc(timeLabel(conv)) + '</span></div><div class="dk-dialog-tools">' +
+      midTools.map(function (t) { return '<button type="button" class="tab' + (t === tab ? ' active' : '') + '" data-act="scene-tab" data-tab="' + t + '">' + t + '</button>'; }).join('') + '</div></div>';
+    var logHtml = '<div id="log" class="log">' + conv.log.map(function (e) { return logEntry(e, ch); }).join('') + '</div>';
+    var dialog = '<section class="dk-dialog log-panel">' + midHead + logHtml + sceneComposerHtml(conv) +
+      '<div class="composer-note">Enter 发送 · Shift+Enter 换行 · ' + (onlineReady() ? '在线叙事已接入（流式）' : '离线规则叙事；到「我」页填 API Key 可接入在线模型') + '</div></section>';
+
+    var statusBox = (onSheet ? sceneStatusHtml(conv, w, ch, loc) : '<section class="dk-box"><div class="hint">角色面板插件已关闭，属性仍会在后台记录。</div></section>') + sceneJournalHtml(conv);
+    var mapHtml;
+    if (onMap) mapHtml = sceneMapHtml(w, conv);
+    else mapHtml = '<section class="dk-box dk-map"><div class="dk-head"><span class="eyebrow">MAP / 地图</span><span class="dk-meta">已关闭</span></div><div class="hint">地图插件已关闭。你仍可以输入「前往某地」尝试旅行，但只有被点亮的地点才能到达。</div></section>';
+    var rightBox = mapHtml + sceneDiceHtml(conv) + sceneOptionsHtml(conv, w, loc);
+
+    var deck = '<div class="scene-deck">' +
+      '<div class="dk-col dk-col-status">' + statusBox + '</div>' +
+      '<div class="dk-col dk-col-mid">' + dialog + '</div>' +
+      '<div class="dk-col dk-col-right">' + rightBox + '</div>' +
+      '</div>';
+    var appendix = tab ? '<div class="panel log-panel appendix" id="scene-appendix"><div class="dk-dialog-head"><div><span class="eyebrow">APPENDIX / 附录</span><span class="dk-sub">' + esc(tab) + '</span></div><div class="dk-dialog-tools"><button type="button" class="tab active" data-act="scene-tab" data-tab="现场">收起 ×</button></div></div>' + sceneTabBody(conv, w, loc, ch, tab, onTime, onInv, onSheet) + '</div>' : '';
+    return banner + toolsHtml + deck + appendix;
   }
 
   function syncDiscovery(conv, w) {
@@ -1842,22 +2005,22 @@
 
   /* ---------- 新手教程 ---------- */
   var TUTORIAL = [
-    { title: '写第一本世界书', body: '打开「创作 → 世界书」，把想法写进大框，点「拆成草稿」，过目修改后保存。背景、规矩、地点、传说都在这一页。', link: '#/create', linkText: '去写世界书 →', img: 'art/world.jpg' },
-    { title: '做一张角色卡', body: '到「角色」页用一段话写一个人，拆成草稿后保存。体质、理智、声望各 1–10；也可以直接不建卡，用默认的「旅人」进场。', link: '#/chars', linkText: '去做角色 →', img: 'art/character.jpg' },
-    { title: '开一场对话', body: '到「对话」页，按 7 步挑主书、DLC、剧本、出场人物、叙述视角与存档名。同一本书可以开任意多场互不干扰的对话。', link: '#/dialogue', linkText: '去开对话 →', img: 'art/scene.jpg' },
-    { title: '走进场景，用时间与检定', body: '在「对话」里输入行动。D20 + 属性对抗难度；优势取高、劣势取低。时间从第 1 日 08:00 初秋开始，每回合 +10 分钟，旅行 +15 分钟，30 天换季。', link: '', linkText: '', img: 'art/scene.jpg' },
-    { title: '剧本与 DLC', body: '世界书详情右栏写剧本（三幕、钩子、报酬与四项权限）；主书下再写 DLC 世界书，只追加新地点、新规则、新传说，主书优先。', link: '#/worlds', linkText: '去世界书 →', img: 'art/create.jpg' },
-    { title: '多层地图与旅行', body: '地图分地形、气候、政区、路线四层向量图，按探索与提及点亮节点。输入「前往某地」或点地图下的按钮，一程走不完会停在过渡地形。', link: '', linkText: '', img: 'art/map.jpg' },
-    { title: '八个插件', body: '在场景「设定」页按场开关：物品栏、地图、角色面板、世界输入、时线、动态视觉、时间、人味语感。每个新对话继承世界书默认值。', link: '', linkText: '', img: 'art/hero.jpg' },
-    { title: '备份、离线与 API Key', body: '不填 Key 也能离线跑团。到「我」页可切换界面主题、字号与动效；填 API Key 后接在线叙事；导出存档会打包全部世界书、剧本、角色与对话。', link: '#/me', linkText: '去「我」页 →', img: 'art/hero.jpg' }
+    { title: '写第一本世界书', body: '打开「创作 → 世界书」，把想法写进大框，点「拆成草稿」，过目修改后保存。背景、规矩、地点、传说都在这一页。', link: '#/create', linkText: '去写世界书 →' },
+    { title: '做一张角色卡', body: '到「角色」页用一段话写一个人，拆成草稿后保存。体质、理智、声望各 1–10；也可以直接不建卡，用默认的「旅人」进场。', link: '#/chars', linkText: '去做角色 →' },
+    { title: '开一场对话', body: '到「对话」页，按 7 步挑主书、DLC、剧本、出场人物、叙述视角与存档名。同一本书可以开任意多场互不干扰的对话。', link: '#/dialogue', linkText: '去开对话 →' },
+    { title: '走进场景，用时间与检定', body: '在「对话」里输入行动。D20 + 属性对抗难度；优势取高、劣势取低。时间从第 1 日 08:00 初秋开始，每回合 +10 分钟，旅行 +15 分钟，30 天换季。', link: '', linkText: '' },
+    { title: '剧本与 DLC', body: '世界书详情右栏写剧本（三幕、钩子、报酬与四项权限）；主书下再写 DLC 世界书，只追加新地点、新规则、新传说，主书优先。', link: '#/worlds', linkText: '去世界书 →' },
+    { title: '多层地图与旅行', body: '地图分地形、气候、政区、路线四层向量图，按探索与提及点亮节点。输入「前往某地」或点地图下的按钮，一程走不完会停在过渡地形。', link: '', linkText: '' },
+    { title: '八个插件', body: '在场景「设定」页按场开关：物品栏、地图、角色面板、世界输入、时线、动态视觉、时间、人味语感。每个新对话继承世界书默认值。', link: '', linkText: '' },
+    { title: '备份、离线与 API Key', body: '不填 Key 也能离线跑团。到「我」页可切换界面主题、字号与动效；填 API Key 后接在线叙事；导出存档会打包全部世界书、剧本、角色与对话。', link: '#/me', linkText: '去「我」页 →' }
   ];
   function pageTutorial() {
     var done = S.tutorial.done || [];
-    var html = '<section class="panel hero"><div class="hero-copy"><div class="eyebrow">新手教程 · QUICK START</div><h1 class="display">第一次翻开夜航，<span class="coral">从这里开始。</span></h1><p class="lead">八步，从空书架走到第一回合。每一步都有一句该做什么、一个可以点的按钮；做完一步就勾一下，进度会留在这次会话里。也可以先跳到「说明书」查细节。</p><div class="btn-row"><a class="btn primary" href="#/create">写第一本世界书 →</a><a class="btn" href="#/manual">翻说明书</a></div></div><div class="hero-art" style="background-image:url(art/hero.jpg)"><div class="hero-cap">FIRST STEPS · NIGHTVOYAGE</div></div></section>';
+    var html = '<section class="panel hero"><div class="hero-copy"><div class="script tut-script">First Steps</div><div class="eyebrow">新手教程 · QUICK START</div><h1 class="display">第一次翻开夜航，<span class="coral">从这里开始。</span></h1><p class="lead">八步，从空书架走到第一回合。每一步都有一句该做什么、一个可以点的按钮；做完一步就勾一下，进度会留在这次会话里。也可以先跳到「说明书」查细节。</p><div class="btn-row"><a class="btn primary cta" href="#/create"><span class="cta-zh">写第一本世界书</span><span class="cta-en">Create a World</span></a><a class="btn cta" href="#/manual"><span class="cta-zh">翻说明书</span><span class="cta-en">Read the Manual</span></a></div></div></section>';
     html += '<div class="progress" style="margin:14px 2px"><span>教程进度 <b>' + done.length + ' / ' + TUTORIAL.length + '</b></span><div style="height:6px;background:rgba(176,138,79,.2);border-radius:99px;overflow:hidden;margin-top:6px"><div style="height:100%;width:' + Math.round(done.length / TUTORIAL.length * 100) + '%;background:linear-gradient(90deg,#e3654a,#cc4c33)"></div></div></div>';
     html += TUTORIAL.map(function (t, i) {
       var isDone = done.indexOf(i) >= 0;
-      return '<section class="tut-step' + (isDone ? ' done' : '') + '"><div class="tut-head"><span class="num">第 ' + (i + 1) + ' 步</span><h3>' + esc(t.title) + '</h3><span class="tut-done-tag">已完成</span><input type="checkbox" class="tut-check" data-tut="' + i + '"' + (isDone ? ' checked' : '') + '></div><div class="tut-body"><div><p>' + esc(t.body) + '</p>' + (t.link ? '<a class="btn small" href="' + t.link + '">' + esc(t.linkText) + '</a>' : '') + '</div><figure class="tut-figure"><img src="' + t.img + '" alt=""><figcaption>夜航 · 世界书</figcaption></figure></div></section>';
+      return '<section class="tut-step' + (isDone ? ' done' : '') + '"><div class="tut-head"><span class="num">第 ' + (i + 1) + ' 步</span><h3>' + esc(t.title) + '</h3><span class="tut-done-tag">已完成</span><label class="star-check" title="标记完成"><input type="checkbox" class="tut-check" data-tut="' + i + '"' + (isDone ? ' checked' : '') + '></label></div><div class="tut-body"><div><p>' + esc(t.body) + '</p>' + (t.link ? '<a class="btn small" href="' + t.link + '">' + esc(t.linkText) + '</a>' : '') + '</div></div></section>';
     }).join('');
     return html;
   }
@@ -1870,7 +2033,7 @@
 
   /* ---------- 说明书 / 我 ---------- */
   function pageManual() {
-    return '<div class="panel panel-pad" style="margin-bottom:12px"><div class="eyebrow">A FIELD GUIDE TO NIGHTVOYAGE · 说明书</div><h2 style="margin:6px 0">把一本书，变成能走进去的世界。</h2><p class="hint" style="margin:0">这份说明书讲夜航 · 世界书 v' + APP_VERSION + ' 怎么用：主世界书、DLC、剧本、对话、多层地图、时间与八个插件。第一次使用可以先看「新手教程」。</p><div class="btn-row" style="margin-top:10px"><a class="btn primary small" href="#/tutorial">打开新手教程 →</a></div></div><iframe class="manual-frame" src="manual.html" title="夜航说明书"></iframe>';
+    return '<div class="panel panel-pad" style="margin-bottom:12px"><div class="eyebrow">A FIELD GUIDE TO NIGHTVOYAGE · 说明书</div><h2 style="margin:6px 0">把一本书，变成能走进去的世界。</h2><p class="hint" style="margin:0">这份说明书讲夜航 · 世界书 v' + APP_VERSION + ' 怎么用：主世界书、DLC、剧本、对话、书页四栏场景、投骰动画、多层地图、时间与八个插件。第一次使用可以先看「新手教程」。</p><div class="btn-row" style="margin-top:10px"><a class="btn primary small" href="#/tutorial">打开新手教程 →</a></div></div><iframe class="manual-frame" src="manual.html" title="夜航说明书"></iframe>';
   }
 
   function pageMe() {
@@ -1893,7 +2056,7 @@
     html += '<div class="panel panel-pad me-card"><div class="section-title">ARCHIVE / 存档</div><div class="kv-row"><span>世界书</span><b>' + st.worlds + ' 主 + ' + st.dlc + ' DLC</b></div><div class="kv-row"><span>地点</span><b>' + st.locs + '</b></div><div class="kv-row"><span>角色卡</span><b>' + st.chars + '</b></div><div class="kv-row"><span>剧本</span><b>' + st.scripts + '</b></div><div class="kv-row"><span>已启程对话</span><b>' + st.convs + '</b></div><div class="kv-row"><span>记忆</span><b>' + st.memories + '</b></div>' +
       '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn primary" data-act="export-backup">导出存档 JSON</button><button type="button" class="btn" data-act="import-backup">导入存档</button><input type="file" id="me-import-file" accept="application/json,.json" class="hidden" style="display:none"><button type="button" class="btn danger" data-act="clear-all">清空所有数据</button></div>' +
       '<div class="hint" style="margin-top:8px">导出文件包含全部世界书、DLC、剧本、角色、对话与设置（包括 API Key）。请自己妥善保管，不要发给陌生人。导入会整份替换当前存档。</div></div>';
-    html += '<div class="panel panel-pad me-card"><div class="section-title">ABOUT / 关于</div><div class="kv-row"><span>夜航 · 世界书</span><b>Android v' + APP_VERSION + '</b></div><div class="kv-row"><span>引擎</span><b>离线优先 · 事件溯源记忆</b></div><div class="kv-row"><span>插件</span><b>' + PLUGINS.length + ' 个</b></div><div class="hint" style="margin-top:8px">MIT License · 代码与文档开源在 GitHub nightvoyage。当前版本与桌面 v2.0 同步：八入口、对话存档、DLC 世界书、剧本、多层向量地图、时间与单框创作。</div></div>';
+    html += '<div class="panel panel-pad me-card"><div class="section-title">ABOUT / 关于</div><div class="kv-row"><span>夜航 · 世界书</span><b>Android v' + APP_VERSION + '</b></div><div class="kv-row"><span>引擎</span><b>离线优先 · 事件溯源记忆</b></div><div class="kv-row"><span>插件</span><b>' + PLUGINS.length + ' 个</b></div><div class="hint" style="margin-top:8px">MIT License · 代码与文档开源在 GitHub nightvoyage。当前版本与桌面 v2.4 同步：八入口、对话存档、DLC 世界书、剧本、多层向量地图、时间与单框创作；场景为书页三栏（宽屏三栏 / 手机堆叠：对话、角色状态与日志、地图 / 选项投骰区），属性、物品与世界设定只读，不能手动加点或凭空添物。</div></div>';
     return html;
   }
 
@@ -2053,6 +2216,28 @@
       });
     }
     var lg = $('#log'); if (lg) { lg.scrollTop = lg.scrollHeight; }
+    var roll = $('#deck-roll');
+    var conv = cid ? S.conversations[cid] : null;
+    if (roll && conv) {
+      var rv = latestRollView(conv);
+      if (rv) {
+        var mark = String(roll.getAttribute('data-seq') || '0') + '|' + String(rv.value);
+        if (conv._animMark !== mark) {
+          conv._animMark = mark;
+          animateDice(roll, Number(rv.value));
+        }
+      }
+    }
+    if (onlineReady() && !BUSY && conv) {
+      var cw = composeWorld(conv);
+      var cl = cw ? (locById(cw, conv.locId) || locsOf(cw)[0]) : null;
+      if (cw && cl && (!conv.aiOptions || conv.aiOptions.tick !== conv.tick || conv.aiOptions.locId !== conv.locId)) {
+        var cch = charForConv(conv);
+        setTimeout(function () {
+          if (lastConvId() === conv.id && !BUSY) generateSceneOptions(conv, cw, cl, cch);
+        }, 80);
+      }
+    }
   }
 
   /* ---------- 角色页接线 ---------- */
@@ -2207,8 +2392,30 @@
         break;
       case 'world-tab':
         S.ui.worldTab = decodeURIComponent(el.getAttribute('data-tab') || '背景'); save(); render(); break;
-      case 'scene-tab':
-        S.ui.sceneTab = el.getAttribute('data-tab') || '现场'; save(); render(); break;
+      case 'scene-tab': {
+        S.ui.sceneTab = el.getAttribute('data-tab') || '现场'; save(); render();
+        setTimeout(function () {
+          var ap = document.getElementById('scene-appendix');
+          if (ap) { try { ap.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) {} }
+          else if (S.ui.sceneTab === '现场') { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (err) {} }
+        }, 40);
+        break;
+      }
+      case 'roll': {
+        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
+        if (BUSY) { toast('正在落笔，稍后再投。'); break; }
+        var diceVal = 1 + Math.floor(Math.random() * 20);
+        conv.rollView = { value: diceVal, label: '命运骰', formula: 'd20 ' + diceVal + ' · 仅作趣味，不改变属性与判定', note: '你想掷就掷——它不记账，也不改命。' };
+        conv.rollSeq = (conv.rollSeq || 0) + 1;
+        save(); render(); break;
+      }
+      case 'choice': {
+        if (BUSY) break;
+        var choiceText = el.getAttribute('data-text') || '';
+        var choiceConv = lastConvId();
+        if (choiceText && choiceConv) { S.ui.sceneTab = '现场'; runTurn(choiceConv, choiceText); }
+        break;
+      }
       case 'toggle-script-form': {
         var box = $('#script-studio'); if (box) box.classList.toggle('hidden');
         if (box && !box.classList.contains('hidden')) { try { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) {} }
@@ -2313,36 +2520,11 @@
         if (setMemoryFlag(conv, mid, 'archived', onArc)) { save(); render(); toast(onArc ? '已归档：默认不参与检索' : '已恢复这条记忆'); }
         break;
       }
-      case 'inv-add': {
-        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
-        var invName = $('#inv-name'), invNote = $('#inv-note');
-        var nm = invName ? invName.value.trim() : '';
-        if (!nm) { toast('先写物品名。'); if (invName) invName.focus(); break; }
-        if (!conv.inventory) conv.inventory = [];
-        conv.inventory.push({ id: uid('it'), name: nm.slice(0, 40), note: (invNote ? invNote.value.trim() : '').slice(0, 120), tick: conv.tick || 0 });
-        save(); render(); toast('已记入物品栏');
-        break;
-      }
       case 'inv-remove': {
         convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
         var itId = el.getAttribute('data-item') || '';
         conv.inventory = (conv.inventory || []).filter(function (x) { return x.id !== itId; });
         save(); render(); break;
-      }
-      case 'fact-add': {
-        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
-        var ft = $('#fact-text'); var ftv = ft ? ft.value.trim() : '';
-        if (!ftv) { toast('先写一条设定或事件。'); if (ft) ft.focus(); break; }
-        if (!conv.facts) conv.facts = [];
-        conv.facts.push(ftv.slice(0, 300)); if (conv.facts.length > 30) conv.facts = conv.facts.slice(-30);
-        save(); render(); toast('已记入世界书事实');
-        break;
-      }
-      case 'fact-remove': {
-        convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
-        var fi2 = parseInt(el.getAttribute('data-idx'), 10);
-        if (fi2 >= 0 && conv.facts) { conv.facts.splice(fi2, 1); save(); render(); }
-        break;
       }
       case 'plugin-toggle': {
         convId = el.getAttribute('data-id') || ''; conv = S.conversations[convId]; if (!conv) break;
@@ -2414,6 +2596,20 @@
       tm.textContent = 'WORLDS ' + pad(st.worlds) + ' · DLC ' + pad(st.dlc) + ' · DIALOGUES ' + pad(Object.keys(S.conversations).length) + ' · PLUGINS ' + pad(PLUGINS.length) + ' · EVENT-SOURCED';
     }
   }
+  function paperVeil(ev) {
+    var a = ev.target && ev.target.closest ? ev.target.closest('a.cta') : null;
+    if (!a) return;
+    if (document.body.classList.contains('motion-reduce')) return;
+    var rect = a.getBoundingClientRect();
+    var ox = Math.round(rect.left + Math.min(rect.width / 2, 180));
+    var oy = Math.round(rect.top + rect.height / 2);
+    var ov = document.createElement('div');
+    ov.className = 'paper-veil';
+    ov.style.setProperty('--ox', ox + 'px');
+    ov.style.setProperty('--oy', oy + 'px');
+    document.body.appendChild(ov);
+    setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 950);
+  }
   function render() {
     var r = parseHash();
     var page = r.page, args = r.args || [];
@@ -2432,7 +2628,7 @@
       default: html = pageHome(); page = 'home';
     }
     var view = document.getElementById('view');
-    if (view) view.innerHTML = html;
+    if (view) { view.innerHTML = html; view.style.animation = 'none'; void view.offsetWidth; view.style.animation = ''; }
     if (page === 'home' || page === 'worlds' || page === 'world') { try { if (S.currentWorldId && !S.worlds[S.currentWorldId]) S.currentWorldId = ''; } catch (e) {} }
     updateChrome(page);
     afterRender(page, args);
